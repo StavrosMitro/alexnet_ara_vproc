@@ -25,12 +25,12 @@ void make_image(image *img, int w, int h, int c)
      * Output:
      *      img
      * */
-    printf("entering make_image\n");
+    // printf("entering make_image\n");
     img->w = w;
     img->h = h;
     img->c = c;
     img->data = (float *)malloc(h*w*c * sizeof(float));
-    printf("malloc completed, no segmetation fault in make_image function\n");
+    // printf("malloc completed, no segmetation fault in make_image function\n");
 }
 
 void free_image(image *img)
@@ -174,15 +174,15 @@ image load_image(char *filename, int W, int H, int channels, int is_h_flip)
     }
     free(data);
 
-    printf("inside load image before resizing the image\n");
+    // printf("inside load image before resizing the image\n");
     if ((h&&w) && (H!=img.h || W!=img.w)) {
-        printf("this image needs resizing\n");
+        // printf("this image needs resizing\n");
         resize_image(&img, H, W);
     }
         
     
     if (is_h_flip) {
-        printf("this image needs flipping\n");
+        // printf("this image needs flipping\n");
         horizontal_flip(&img);
     }
 
@@ -205,24 +205,28 @@ void get_next_batch(int n, float *X, int *Y,
      *      X   [n,c,h,w]
      *      Y   [n]
      * */
-    printf("entering get_next_batch\n");
+    // printf("entering get_next_batch\n");
     image img; 
     make_image(&img, w, h, c);
-    printf("image made!\n");
+    // printf("image made!\n");
     int label,idx;
     char imgpath[256];
     int imagesize = w*h*c;
     for(int i=0; i<n; i++)
     {
-        if(feof(fp)) 
+        if (fscanf(fp, "%d %s", &label, imgpath) != 2) { //if it reads something that is not image the rewind
             rewind(fp);
-        fscanf(fp, "%d %s", &label, imgpath);
+            if (fscanf(fp, "%d %s", &label, imgpath) != 2) {
+                fprintf(stderr, "Error: images.list is empty or unreadable\n");
+                break;
+            }
+        }
 
         Y[i] = label;
         img = load_image(imgpath, w, h, c, 0);
-        printf("Image loaded and now should memcpy\n");
+        // printf("Image loaded and now should memcpy\n");
         memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
-        printf("memcpy done!\n");
+        // printf("memcpy done!\n");
     }
 
 }

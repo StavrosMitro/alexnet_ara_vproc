@@ -590,14 +590,33 @@ void alexnet_train(alexnet *net, int epochs)
 
     net->input   = (float *)malloc(net->batchsize * net->conv1.in_channels * net->conv1.in_w * net->conv1.in_h * sizeof(float));
     int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
-    int preds[net->fc3.out_units];
+    int *preds   = (int   *)malloc(net->batchsize * sizeof(int));
     FILE *fp = fopen("./images.list", "r");
+
+    // Count total number of images in the list
+    int total_images = 0;
+    {
+        int lbl; char path[512];
+        while (fscanf(fp, "%d %s", &lbl, path) == 2)
+            total_images++;
+        rewind(fp);
+    }
+    int steps_per_epoch = total_images / net->batchsize;
+    if (steps_per_epoch < 1) steps_per_epoch = 1;
+    printf("images.list: %d images, batchsize: %d -> %d steps/epoch\n",
+           total_images, net->batchsize, steps_per_epoch);
 
     printf("\n\n>>>>>>>>>>>>>>>>>>>>>>>>>>> training begin >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n");
     struct timespec start, finish; float duration;
-    for (int e = 0;e < epochs; e++)
+    for (int e = 0; e < epochs; e++)
     {
-        printf("-----------------------------%d---------------------------------\n", e+1);
+        rewind(fp);   // reset to start of list each epoch to do a full pass
+
+        printf("============================= epoch %d / %d =============================\n", e+1, epochs);
+        for (int b = 0; b < steps_per_epoch; b++)
+        {
+
+        printf("-----------------------------%d (batch %d/%d)---------------------------------\n", e+1, b+1, steps_per_epoch);
         //
         // >>>>>load data<<<<<
         // batch_X <-- images
@@ -617,7 +636,7 @@ void alexnet_train(alexnet *net, int epochs)
              * */
         get_next_batch(net->batchsize, net->input, batch_Y, 
                         net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
-        printf("finished 1st batch\n");
+        // printf("finished batch\n");
         
         clock_gettime(CLOCK_MONOTONIC, &start);
         forward_alexnet(net);
@@ -638,42 +657,7 @@ void alexnet_train(alexnet *net, int epochs)
             printf("%d ", batch_Y[i]);
         printf("]\n");
 #endif
-        // Batch accuracy
-        int correct = 0;
-        for (int i = 0; i < net->batchsize; i++)
-            if (preds[i] == batch_Y[i]) correct++;
-        float accuracy = (float)correct / net->batchsize;
-        printf("batch accuracy:  %.4f  (%d / %d correct)\n", accuracy, correct, net->batchsize);
-
-        // Macro-averaged F1 score over classes present in this batch
-        int true_pos[OUT_LAYER], false_pos[OUT_LAYER], false_neg[OUT_LAYER];
-        memset(true_pos,  0, OUT_LAYER * sizeof(int));
-        memset(false_pos, 0, OUT_LAYER * sizeof(int));
-        memset(false_neg, 0, OUT_LAYER * sizeof(int));
-        for (int i = 0; i < net->batchsize; i++) {
-            if (preds[i] == batch_Y[i]) {
-                true_pos[batch_Y[i]]++;
-            } else {
-                false_pos[preds[i]]++;
-                false_neg[batch_Y[i]]++;
-            }
-        }
-        float f1_sum = 0.0f;
-        int   class_count = 0;
-        for (int c = 0; c < OUT_LAYER; c++) {
-            if (true_pos[c] + false_pos[c] + false_neg[c] > 0) {
-                float prec = (true_pos[c] + false_pos[c] > 0)
-                             ? (float)true_pos[c] / (true_pos[c] + false_pos[c]) : 0.0f;
-                float rec  = (true_pos[c] + false_neg[c] > 0)
-                             ? (float)true_pos[c] / (true_pos[c] + false_neg[c]) : 0.0f;
-                float f1   = (prec + rec > 0.0f)
-                             ? 2.0f * prec * rec / (prec + rec) : 0.0f;
-                f1_sum += f1;
-                class_count++;
-            }
-        }
-        float macro_f1 = (class_count > 0) ? f1_sum / class_count : 0.0f;
-        printf("batch macro F1:  %.4f  (over %d classes)\n", macro_f1, class_count);
+        compute_batch_metrics(preds, batch_Y, net->batchsize);
 
         clock_gettime(CLOCK_MONOTONIC, &start);
         backward_alexnet(net, batch_Y);
@@ -681,11 +665,137 @@ void alexnet_train(alexnet *net, int epochs)
         duration = (finish.tv_sec - start.tv_sec);
         duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
         printf("backward_alexnet duration: %.4fs \n", duration);
-        printf("-----------------------------%d---------------------------------\n", e+1);
+        printf("-----------------------------%d (batch %d/%d)---------------------------------\n", e+1, b+1, steps_per_epoch);
+        } // end batch loop
+        printf("============================= epoch %d / %d end =============================\n", e+1, epochs);
     }
     printf(">>>>>>>>>>>>>>>>>>>>>>>>>>> training end >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
+
+    alexnet_test(net);   // was alexnet_test(&net) — &net is alexnet**, not alexnet*
 
     fclose(fp);
     free(net->input);
     free(batch_Y);
+    free(preds);
+}
+
+void alexnet_test(alexnet *net)
+{
+    int *batch_Y = (int *)malloc(net->batchsize * sizeof(int));
+    int *preds   = (int *)malloc(net->batchsize * sizeof(int));
+    FILE *fp = fopen("image_val.list", "r");
+    if (!fp) {
+        fprintf(stderr, "Error: Cannot open image_val.list for test\n");
+        free(batch_Y);
+        free(preds);
+        return;
+    }
+
+    // Count total images in validation list
+    int total_images = 0;
+    {
+        int lbl; char path[512];
+        while (fscanf(fp, "%d %s", &lbl, path) == 2)
+            total_images++;
+        rewind(fp);
+    }
+    int steps = total_images / net->batchsize;
+    if (steps < 1) steps = 1;
+    printf("image_val.list: %d images, batchsize: %d -> %d steps\n",
+           total_images, net->batchsize, steps);
+
+    printf(">>>>>>>>>>>>>>>>>>>>>>>>>> start test pass >>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
+    struct timespec start, finish; float duration;
+
+    // allocate a fresh input buffer for the test pass
+    float *test_input  = (float *)malloc(net->batchsize * net->conv1.in_channels * net->conv1.in_w * net->conv1.in_h * sizeof(float));
+    float *saved_input = net->input;
+    net->input = test_input;
+
+    int total_correct = 0;
+    int total_seen    = 0;
+
+    for (int b = 0; b < steps; b++)
+    {
+        get_next_batch(net->batchsize, net->input, batch_Y,
+                       net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
+
+        clock_gettime(CLOCK_MONOTONIC, &start);
+        forward_alexnet(net);
+        clock_gettime(CLOCK_MONOTONIC, &finish);
+        duration = (finish.tv_sec - start.tv_sec);
+        duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
+        printf("batch %d/%d  forward: %.4fs\n", b+1, steps, duration);
+
+        for (int i = 0; i < net->batchsize; i++)
+            preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
+
+#ifdef SHOW_PREDCITION_DETAIL
+        printf("pred[ ");
+        for (int i = 0; i < net->batchsize; i++)
+            printf("%d ", preds[i]);
+        printf("]  label[ ");
+        for (int i = 0; i < net->batchsize; i++)
+            printf("%d ", batch_Y[i]);
+        printf("]\n");
+#endif
+
+        printf("Test batch %d/%d stats\n", b+1, steps);
+        compute_batch_metrics(preds, batch_Y, net->batchsize);
+
+        for (int i = 0; i < net->batchsize; i++)
+            if (preds[i] == batch_Y[i]) total_correct++;
+        total_seen += net->batchsize;
+    }
+
+    printf("\n--- Overall test results: %d / %d correct  (accuracy %.4f) ---\n",
+           total_correct, total_seen, (float)total_correct / total_seen);
+    printf(">>>>>>>>>>>>>>>>>>>>>>>>>>> test pass end >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
+
+    free(test_input);
+    net->input = saved_input;
+    fclose(fp);
+    free(batch_Y);
+    free(preds);
+}
+
+
+void compute_batch_metrics(const int *preds, const int *labels, int batchsize)
+{
+    // Batch accuracy
+    int correct = 0;
+    for (int i = 0; i < batchsize; i++)
+        if (preds[i] == labels[i]) correct++;
+    float accuracy = (float)correct / batchsize;
+    printf("batch accuracy:  %.4f  (%d / %d correct)\n", accuracy, correct, batchsize);
+
+    // Macro-averaged F1 score over classes present in this batch
+    int true_pos[OUT_LAYER], false_pos[OUT_LAYER], false_neg[OUT_LAYER];
+    memset(true_pos,  0, OUT_LAYER * sizeof(int));
+    memset(false_pos, 0, OUT_LAYER * sizeof(int));
+    memset(false_neg, 0, OUT_LAYER * sizeof(int));
+    for (int i = 0; i < batchsize; i++) {
+        if (preds[i] == labels[i]) {
+            true_pos[labels[i]]++;
+        } else {
+            false_pos[preds[i]]++;
+            false_neg[labels[i]]++;
+        }
+    }
+    float f1_sum = 0.0f;
+    int   class_count = 0;
+    for (int c = 0; c < OUT_LAYER; c++) {
+        if (true_pos[c] + false_pos[c] + false_neg[c] > 0) {
+            float prec = (true_pos[c] + false_pos[c] > 0)
+                         ? (float)true_pos[c] / (true_pos[c] + false_pos[c]) : 0.0f;
+            float rec  = (true_pos[c] + false_neg[c] > 0)
+                         ? (float)true_pos[c] / (true_pos[c] + false_neg[c]) : 0.0f;
+            float f1   = (prec + rec > 0.0f)
+                         ? 2.0f * prec * rec / (prec + rec) : 0.0f;
+            f1_sum += f1;
+            class_count++;
+        }
+    }
+    float macro_f1 = (class_count > 0) ? f1_sum / class_count : 0.0f;
+    printf("batch macro F1:  %.4f  (over %d classes)\n", macro_f1, class_count);
 }

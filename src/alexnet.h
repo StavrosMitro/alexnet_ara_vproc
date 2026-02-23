@@ -57,9 +57,14 @@
 #define FEATURE5_L 13
 #define POOLING5_L 6
 
-#define FC6_LAYER   4096
-#define FC7_LAYER   4096
-#define OUT_LAYER   1000
+// #define FC6_LAYER   4096
+// #define FC7_LAYER   4096
+
+#define FC6_LAYER   1024
+#define FC7_LAYER   1024
+// #define OUT_LAYER   1000 FOR IMAGENET
+#define OUT_LAYER   200 // FOR TINY IMAGENET
+
 #define DROPOUT_PROB  0.4
 
 
@@ -128,4 +133,6 @@ void forward_alexnet(alexnet *net);
 void backward_alexnet(alexnet *net, int *batch_Y);
 
 void alexnet_train(alexnet *net, int epochs);
+void alexnet_test(alexnet *net);
 void alexnet_inference(alexnet *net, char *filename);
+void compute_batch_metrics(const int *preds, const int *labels, int batchsize);
