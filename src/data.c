@@ -25,10 +25,12 @@ void make_image(image *img, int w, int h, int c)
      * Output:
      *      img
      * */
+    printf("entering make_image\n");
     img->w = w;
     img->h = h;
     img->c = c;
     img->data = (float *)malloc(h*w*c * sizeof(float));
+    printf("malloc completed, no segmetation fault in make_image function\n");
 }
 
 void free_image(image *img)
@@ -78,6 +80,8 @@ void horizontal_flip(image *im)
 
 void resize_image(image *im, int w, int h)
 {
+    //here im->h and im->c express the original dims of the image, 
+    //while through passing values w,h are the wanted by the network
     image resized, part;
     make_image(&resized, w, h, im->c);
     make_image(&part,  w, im->h, im->c);
@@ -118,7 +122,14 @@ void resize_image(image *im, int w, int h)
         }
     }
 
-    memcpy(im, &resized, sizeof(image));
+    // memcpy(im, &resized, sizeof(image)); //this cause segmentation fault
+
+    im->w = resized.w; // from 
+    im->h = resized.h;
+    im->c = resized.c;
+    im->data = resized.data; 
+    resized.data = NULL; // to, the solution to seg fault
+
     free_image(&part);
     free_image(&resized);
 }
@@ -163,14 +174,66 @@ image load_image(char *filename, int W, int H, int channels, int is_h_flip)
     }
     free(data);
 
-    if ((h&&w) && (H!=img.h || W!=img.w))
+    printf("inside load image before resizing the image\n");
+    if ((h&&w) && (H!=img.h || W!=img.w)) {
+        printf("this image needs resizing\n");
         resize_image(&img, H, W);
+    }
+        
     
-    if (is_h_flip)
+    if (is_h_flip) {
+        printf("this image needs flipping\n");
         horizontal_flip(&img);
+    }
 
     return img;
 }
+
+
+void get_next_batch(int n, float *X, int *Y, 
+                        int w, int h, int c, int CLASSES, FILE *fp)
+{
+    /**
+     * sample next batch of data for training model
+     * 
+     * Input:
+     *      n
+     *      w, h, c
+     *      CLASSES
+     *      fp
+     * Output:
+     *      X   [n,c,h,w]
+     *      Y   [n]
+     * */
+    printf("entering get_next_batch\n");
+    image img; 
+    make_image(&img, w, h, c);
+    printf("image made!\n");
+    int label,idx;
+    char imgpath[256];
+    int imagesize = w*h*c;
+    for(int i=0; i<n; i++)
+    {
+        if(feof(fp)) 
+            rewind(fp);
+        fscanf(fp, "%d %s", &label, imgpath);
+
+        Y[i] = label;
+        img = load_image(imgpath, w, h, c, 0);
+        printf("Image loaded and now should memcpy\n");
+        memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
+        printf("memcpy done!\n");
+    }
+
+}
+
+
+
+
+
+
+
+
 
 
 void get_random_batch(int n, float *X, int *Y, 
@@ -205,37 +268,4 @@ void get_random_batch(int n, float *X, int *Y,
         Y[i] = label;
     }
     free_image(&img);
-}
-
-void get_next_batch(int n, float *X, int *Y, 
-                        int w, int h, int c, int CLASSES, FILE *fp)
-{
-    /**
-     * sample next batch of data for training model
-     * 
-     * Input:
-     *      n
-     *      w, h, c
-     *      CLASSES
-     *      fp
-     * Output:
-     *      X   [n,c,h,w]
-     *      Y   [n]
-     * */
-    image img; 
-    make_image(&img, w, h, c);
-    int label,idx;
-    char imgpath[256];
-    int imagesize = w*h*c;
-    for(int i=0; i<n; i++)
-    {
-        if(feof(fp)) 
-            rewind(fp);
-        fscanf(fp, "%d %s", &label, imgpath);
-
-        Y[i] = label;
-        img = load_image(imgpath, w, h, c, 0);
-        memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
-    }
-
 }

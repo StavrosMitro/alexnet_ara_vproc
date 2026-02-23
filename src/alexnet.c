@@ -479,6 +479,10 @@ void load_alexnet(alexnet *net, char *filename)
      * load weights of network from file
      * */
     FILE *fp = fopen(filename, "rb");
+    if (fp == NULL) {
+        fprintf(stderr, "Error: Cannot open weights file \"%s\"\n", filename);
+        exit(1);
+    }
     load_conv_weights(&(net->conv1), fp);
     load_conv_weights(&(net->conv2), fp);
     load_conv_weights(&(net->conv3), fp);
@@ -503,6 +507,7 @@ void setup_alexnet(alexnet *net, short batchsize)
      * initialize alexnet
      * */
     net->batchsize = batchsize;
+    printf("batchsize in setup\n");
     net->conv1.batchsize = batchsize;
     net->conv2.batchsize = batchsize;
     net->conv3.batchsize = batchsize;
@@ -747,8 +752,11 @@ int main(int argc, char* argv[])
 
         printf("batch size: %d \n", batchsize);
         printf("epochs: %d \n", epochs);
+        printf("net: %p\n", &net);
         setup_alexnet(&net, batchsize);
-        malloc_alexnet(&net);    
+        printf("setup finished\n");
+        malloc_alexnet(&net);
+        printf("allocation of net struct\n"); 
         if (is_load) {
             alexnet_init_weights(&net, weights_in_path);
         }else {

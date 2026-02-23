@@ -5,7 +5,9 @@
 //
 #include <stdlib.h>
 #include <string.h>
-#include <immintrin.h>
+// #include <immintrin.h> 
+
+// I (STAVROS) REMOVED IT, BECAUSE IT IS FOR X86 ASSEMBLY
 
 /*
 // 

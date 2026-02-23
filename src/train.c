@@ -602,9 +602,22 @@ void alexnet_train(alexnet *net, int epochs)
         // >>>>>load data<<<<<
         // batch_X <-- images
         // batch_Y <-- labels 
-        //
+        // void get_next_batch(int n, float *X, int *Y, int w, int h, int c, int CLASSES, FILE *fp)
+            /**
+             * sample next batch of data for training model
+             * 
+             * Input:
+             *      n --> batch_size
+             *      w, h, c
+             *      CLASSES
+             *      fp
+             * Output:
+             *      X   [n,c,h,w]
+             *      Y   [n]
+             * */
         get_next_batch(net->batchsize, net->input, batch_Y, 
                         net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
+        printf("finished 1st batch\n");
         
         clock_gettime(CLOCK_MONOTONIC, &start);
         forward_alexnet(net);
@@ -625,8 +638,43 @@ void alexnet_train(alexnet *net, int epochs)
             printf("%d ", batch_Y[i]);
         printf("]\n");
 #endif
-        // float metric;
-        // metrics(&metric, preds, batch_Y, OUT_LAYER, net->batchsize, METRIC_ACCURACY);
+        // Batch accuracy
+        int correct = 0;
+        for (int i = 0; i < net->batchsize; i++)
+            if (preds[i] == batch_Y[i]) correct++;
+        float accuracy = (float)correct / net->batchsize;
+        printf("batch accuracy:  %.4f  (%d / %d correct)\n", accuracy, correct, net->batchsize);
+
+        // Macro-averaged F1 score over classes present in this batch
+        int true_pos[OUT_LAYER], false_pos[OUT_LAYER], false_neg[OUT_LAYER];
+        memset(true_pos,  0, OUT_LAYER * sizeof(int));
+        memset(false_pos, 0, OUT_LAYER * sizeof(int));
+        memset(false_neg, 0, OUT_LAYER * sizeof(int));
+        for (int i = 0; i < net->batchsize; i++) {
+            if (preds[i] == batch_Y[i]) {
+                true_pos[batch_Y[i]]++;
+            } else {
+                false_pos[preds[i]]++;
+                false_neg[batch_Y[i]]++;
+            }
+        }
+        float f1_sum = 0.0f;
+        int   class_count = 0;
+        for (int c = 0; c < OUT_LAYER; c++) {
+            if (true_pos[c] + false_pos[c] + false_neg[c] > 0) {
+                float prec = (true_pos[c] + false_pos[c] > 0)
+                             ? (float)true_pos[c] / (true_pos[c] + false_pos[c]) : 0.0f;
+                float rec  = (true_pos[c] + false_neg[c] > 0)
+                             ? (float)true_pos[c] / (true_pos[c] + false_neg[c]) : 0.0f;
+                float f1   = (prec + rec > 0.0f)
+                             ? 2.0f * prec * rec / (prec + rec) : 0.0f;
+                f1_sum += f1;
+                class_count++;
+            }
+        }
+        float macro_f1 = (class_count > 0) ? f1_sum / class_count : 0.0f;
+        printf("batch macro F1:  %.4f  (over %d classes)\n", macro_f1, class_count);
+
         clock_gettime(CLOCK_MONOTONIC, &start);
         backward_alexnet(net, batch_Y);
         clock_gettime(CLOCK_MONOTONIC, &finish);
