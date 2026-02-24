@@ -120,6 +120,14 @@ int argmax(float *arr, int n)
      * Return:
      *      the index of max-value
      * */ 
+    
+    
+     /*        for (int i = 0; i < net->batchsize; i++)
+                    preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
+    */
+
+    //
+    
     int   idx = -1;
     float max = -1111111111;
     for (int p = 0; p<n; p++)
@@ -359,7 +367,7 @@ void forward_alexnet(alexnet *net)
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc3.output = (float *)calloc(net->batchsize * net->fc3.out_units, sizeof(float));
-    net->fc3.input = net->fc2.output;
+    net->fc3.input = net->relu7.output;
     fc_op_forward(&(net->fc3));
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &finish);

@@ -236,7 +236,7 @@ void conv_op_backward(conv_op *op)
      *      op->d_bias
      *      op->d_input
      * */
-    short tnum = 12; // number of threads
+    short tnum = 8; // number of threads
     if (op->in_channels * op->kernel_size * op->kernel_size < tnum)
     {
         conv_args args;

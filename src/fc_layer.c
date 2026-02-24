@@ -53,7 +53,7 @@ static void* pthread_fc_op_forward(void *argv)
 
 void fc_op_forward(fc_op *op)
 {
-    short tnum = 12; // number of threads
+    short tnum = 8; // number of threads
     if (op->out_units < tnum)
     {
         fc_args args;
@@ -125,7 +125,7 @@ static void* pthread_fc_op_backward(void *argv)
 
 void fc_op_backward(fc_op *op)
 {
-    short tnum = 12; // number of threads
+    short tnum = 8; // number of threads
     if (op->out_units < tnum) {
         fc_args args;
         args.op = op;

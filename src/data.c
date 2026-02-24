@@ -124,11 +124,12 @@ void resize_image(image *im, int w, int h)
 
     // memcpy(im, &resized, sizeof(image)); //this cause segmentation fault
 
-    im->w = resized.w; // from 
+    free(im->data);      // free the original allocation before overwriting the pointer
+    im->w = resized.w;
     im->h = resized.h;
     im->c = resized.c;
-    im->data = resized.data; 
-    resized.data = NULL; // to, the solution to seg fault
+    im->data = resized.data;
+    resized.data = NULL;
 
     free_image(&part);
     free_image(&resized);
@@ -206,9 +207,7 @@ void get_next_batch(int n, float *X, int *Y,
      *      Y   [n]
      * */
     // printf("entering get_next_batch\n");
-    image img; 
-    make_image(&img, w, h, c);
-    // printf("image made!\n");
+    image img;
     int label,idx;
     char imgpath[256];
     int imagesize = w*h*c;
@@ -224,9 +223,8 @@ void get_next_batch(int n, float *X, int *Y,
 
         Y[i] = label;
         img = load_image(imgpath, w, h, c, 0);
-        // printf("Image loaded and now should memcpy\n");
         memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
-        // printf("memcpy done!\n");
+        free_image(&img);   // free each image after copying its data
     }
 
 }

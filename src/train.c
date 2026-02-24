@@ -13,7 +13,9 @@
 #define MAX(a,b) (((a) > (b)) ? (a) : (b))
 #define MIN(a,b) (((a) < (b)) ? (a) : (b))
 
+// #define LEARNING_RATE 0.001
 #define LEARNING_RATE 0.001
+
 
 static struct timespec start, finish; 
 static float duration;
@@ -32,19 +34,23 @@ static void cross_entropy_loss(float *delta_preds, const float *preds, const int
     float ce_loss = 0;
     for (int p = 0; p < BATCH_SIZE; p++)
     {
+        // find max for numerical stability (log-sum-exp trick)
+        register float max_val = preds[p*units];
+        for (int i = 1; i < units; i++)
+            if (preds[i+p*units] > max_val) max_val = preds[i+p*units];
+
         register float esum = 0;
         for (int i = 0; i < units; i++)
-            esum += exp(preds[i+p*units]);
+            esum += exp(preds[i+p*units] - max_val);
 
-        ce_loss += 0 - log(exp(preds[labels[p]+p*units]) / esum);
+        ce_loss += 0 - log(exp(preds[labels[p]+p*units] - max_val) / esum);
 
         for (int i = 0; i < units; i++)
         {
-            // preds[i+p*units]
             if (labels[p] == i) {
-                delta_preds[i] += exp(preds[i+p*units]) / esum - 1;
+                delta_preds[i] += exp(preds[i+p*units] - max_val) / esum - 1;
             }else {
-                delta_preds[i] += exp(preds[i+p*units]) / esum;
+                delta_preds[i] += exp(preds[i+p*units] - max_val) / esum;
             } 
         }
     }
@@ -590,6 +596,8 @@ void alexnet_train(alexnet *net, int epochs)
 
     net->input   = (float *)malloc(net->batchsize * net->conv1.in_channels * net->conv1.in_w * net->conv1.in_h * sizeof(float));
     int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
+    // int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
+    // int preds[net->fc3.out_units];
     int *preds   = (int   *)malloc(net->batchsize * sizeof(int));
     FILE *fp = fopen("./images.list", "r");
 
