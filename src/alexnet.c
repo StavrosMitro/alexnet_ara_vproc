@@ -557,8 +557,10 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->relu1.units = net->bn1.units;
     
     net->mp1.channels = C1_CHANNELS;
-    net->mp1.stride = 2;
-    net->mp1.kernel_size = 3;
+    net->mp1.stride = 2; //max pooling stride
+    net->mp1.kernel_size = 2;
+    // net->mp1.kernel_size = 3;
+
     net->mp1.in_h = FEATURE1_L;
     net->mp1.in_w = FEATURE1_L;
     net->mp1.out_w = POOLING1_L;
@@ -584,7 +586,7 @@ void setup_alexnet(alexnet *net, short batchsize)
 
     net->mp2.channels = C2_CHANNELS;
     net->mp2.stride = 2;
-    net->mp2.kernel_size = 3;
+    net->mp2.kernel_size = 2;
     net->mp2.in_h = FEATURE2_L;
     net->mp2.in_w = FEATURE2_L;
     net->mp2.out_w = POOLING2_L;
@@ -642,7 +644,7 @@ void setup_alexnet(alexnet *net, short batchsize)
 
     net->mp5.channels = C5_CHANNELS;
     net->mp5.stride = 2;
-    net->mp5.kernel_size = 3;
+    net->mp5.kernel_size = 2;
     net->mp5.in_h = FEATURE5_L;
     net->mp5.in_w = FEATURE5_L;
     net->mp5.out_w = POOLING5_L;
