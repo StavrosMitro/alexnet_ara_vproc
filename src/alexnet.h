@@ -151,6 +151,7 @@ void free_alexnet(alexnet *net);
 void set_alexnet(alexnet *net, short batchsize, char *weights_path);
 
 void forward_alexnet(alexnet *net);
+void free_forward_activations(alexnet *net);
 void backward_alexnet(alexnet *net, int *batch_Y);
 
 void alexnet_train(alexnet *net, int epochs);

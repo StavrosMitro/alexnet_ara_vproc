@@ -153,6 +153,7 @@ void forward_alexnet(alexnet *net)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
+    printf("%d\n", net->batchsize);
     net->conv1.output = (float *)calloc(net->batchsize * net->conv1.out_units, sizeof(float));
     conv_op_forward(&(net->conv1));
 #ifdef SHOW_OP_TIME
@@ -165,6 +166,7 @@ void forward_alexnet(alexnet *net)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
+    printf("%d\n", net->batchsize);
     net->bn1.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn1.units);
     net->bn1.input = net->conv1.output;
     batch_norm_op_forward(&(net->bn1));
@@ -341,7 +343,7 @@ void forward_alexnet(alexnet *net)
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc2.output = (float *)calloc(net->batchsize * net->fc2.out_units, sizeof(float));
-    net->fc2.input = net->fc1.output;
+    net->fc2.input = net->relu6.output;
     fc_op_forward(&(net->fc2));
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &finish);
@@ -377,6 +379,58 @@ void forward_alexnet(alexnet *net)
 #endif
 
     net->output = net->fc3.output;
+}
+
+
+void free_forward_activations(alexnet *net)
+{
+    /**
+     * Free all heap buffers allocated by forward_alexnet.
+     * Must be called after each forward pass when NOT followed by backward_alexnet
+     * (which already frees these buffers itself).
+     */
+    free(net->conv1.output);  net->conv1.output = NULL;
+    free(net->bn1.output);    net->bn1.output   = NULL;
+    free(net->relu1.output);  net->relu1.output  = NULL;
+    free(net->mp1.output);    net->mp1.output    = NULL;
+
+    free(net->conv2.output);  net->conv2.output = NULL;
+    free(net->bn2.output);    net->bn2.output   = NULL;
+    free(net->relu2.output);  net->relu2.output  = NULL;
+    free(net->mp2.output);    net->mp2.output    = NULL;
+
+    free(net->conv3.output);  net->conv3.output = NULL;
+    free(net->bn3.output);    net->bn3.output   = NULL;
+    free(net->relu3.output);  net->relu3.output  = NULL;
+
+    free(net->conv4.output);  net->conv4.output = NULL;
+    free(net->bn4.output);    net->bn4.output   = NULL;
+    free(net->relu4.output);  net->relu4.output  = NULL;
+
+    free(net->conv5.output);  net->conv5.output = NULL;
+    free(net->bn5.output);    net->bn5.output   = NULL;
+    free(net->relu5.output);  net->relu5.output  = NULL;
+    free(net->mp5.output);    net->mp5.output    = NULL;
+
+    free(net->fc1.output);    net->fc1.output   = NULL;
+    free(net->relu6.output);  net->relu6.output  = NULL;
+    free(net->fc2.output);    net->fc2.output   = NULL;
+    free(net->relu7.output);  net->relu7.output  = NULL;
+    free(net->fc3.output);    net->fc3.output   = NULL;
+    net->output = NULL;
+
+    /* also free the batchnorm x_norm/var that forward allocates */
+    /* (batch_norm_op_backward frees these during training; here we must do it) */
+    free(net->bn1.x_norm);  net->bn1.x_norm = NULL;
+    free(net->bn2.x_norm);  net->bn2.x_norm = NULL;
+    free(net->bn3.x_norm);  net->bn3.x_norm = NULL;
+    free(net->bn4.x_norm);  net->bn4.x_norm = NULL;
+    free(net->bn5.x_norm);  net->bn5.x_norm = NULL;
+    free(net->bn1.var);     net->bn1.var    = NULL;
+    free(net->bn2.var);     net->bn2.var    = NULL;
+    free(net->bn3.var);     net->bn3.var    = NULL;
+    free(net->bn4.var);     net->bn4.var    = NULL;
+    free(net->bn5.var);     net->bn5.var    = NULL;
 }
 
 
@@ -795,7 +849,8 @@ int main(int argc, char* argv[])
         malloc_alexnet(&net);    
         alexnet_init_weights(&net, weights_path);
         printf("alexnet setup fininshed. Waiting for inference...\n");
-        alexnet_inference(&net, argv[2]);
+        alexnet_inference(&net, img_path);
+        //alexnet_inference(&net, argv[2]);
         free_alexnet(&net);
     }else {
         printf("Error: Unknown argument!!! \n");

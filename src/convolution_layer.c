@@ -23,84 +23,77 @@ typedef struct conv_args{
 
 static void img2col(const float *img, float *col, const conv_op *op)
 {
-    /**
-     * Output
-     *      col[ikk][owoh]
-     * */
+    int iwih = op->in_w * op->in_h;
+    int kk   = op->kernel_size * op->kernel_size;
+    int ikk  = op->in_channels * kk;
 
-    //
-    // Todo: simplify the code
-    //
-    register int input_offset;
-    register int iwih = op->in_w*op->in_h;
-    register int kk   = op->kernel_size* op->kernel_size;
-    register int ikk  = op->in_channels * kk;
-    register float *input = img;
-    register float *x_col = col;
-    for (register unsigned short in_c = 0; in_c < op->in_channels; in_c++)
+    for (int in_c = 0; in_c < op->in_channels; in_c++)
     {
-        register int x_col_offset = in_c * kk;
-        for (register int st_x = 0; st_x < op->out_w * op->stride; st_x += op->stride)
+        int out_x = 0;
+        for (int st_x = 0; st_x < op->out_w * op->stride; st_x += op->stride, out_x++)
         {
-            for (register int st_y = 0; st_y < op->out_h * op->stride; st_y += op->stride, x_col_offset += ikk)
+            int out_y = 0;
+            for (int st_y = 0; st_y < op->out_h * op->stride; st_y += op->stride, out_y++)
             {
-                for (register unsigned short j = 0; j < op->kernel_size; j++)
-                {
-                    for (register unsigned short i = 0; i < op->kernel_size; i++, x_col_offset++)
-                    {
-                        if (!(st_x+i <op->in_w) | !(st_y+j <op->in_h))
-                        {
-                            x_col[x_col_offset] = 0;
-                            continue;
-                        }
+                // Ο σωστός υπολογισμός του row index (patch_idx)
+                int patch_idx = out_x * op->out_h + out_y;
+                int x_col_offset = patch_idx * ikk + in_c * kk;
 
-                        input_offset = (st_x+i) + (st_y+j) * op->in_w + in_c * iwih;
-                        x_col[x_col_offset] = input[input_offset];
+                for (int j = 0; j < op->kernel_size; j++)
+                {
+                    for (int i = 0; i < op->kernel_size; i++)
+                    {
+                        if (st_x + i < op->in_w && st_y + j < op->in_h)
+                        {
+                            int input_offset = (st_x + i) + (st_y + j) * op->in_w + in_c * iwih;
+                            col[x_col_offset] = img[input_offset];
+                        }
+                        else
+                        {
+                            col[x_col_offset] = 0.0f;
+                        }
+                        x_col_offset++; // Εδώ το ++ είναι απολύτως ασφαλές
                     }
                 }
             }
         }
-        ikk += kk;
     }
 }
 
 static void col2img(const float *col, float *img, const conv_op *op)
 {
-    //
-    // Todo: simplify the code
-    //
-    register int input_offset;
-    register int iwih = op->in_w * op->in_h;
-    int kk  = op->kernel_size * op->kernel_size;
-    int ikk = op->in_channels * kk;
+    int iwih = op->in_w * op->in_h;
+    int kk   = op->kernel_size * op->kernel_size;
+    int ikk  = op->in_channels * kk;
 
-    register int st_x=0;
-    for (register unsigned short out_x = 0; out_x < op->out_w; out_x++)
+    int out_x = 0;
+    for (int st_x = 0; st_x < op->out_w * op->stride; st_x += op->stride, out_x++)
     {
-        register int st_y=0;
-        for (register unsigned short out_y = 0; out_y < op->out_h; out_y++)
+        int out_y = 0;
+        for (int st_y = 0; st_y < op->out_h * op->stride; st_y += op->stride, out_y++)
         {
-            for (register unsigned short in_c = 0; in_c < op->in_channels; in_c++)
-            {    
-                register int x_col_offset = in_c * kk + out_x*out_y*ikk;
-                for (register unsigned short j = 0; j < op->kernel_size; j++)
+            for (int in_c = 0; in_c < op->in_channels; in_c++)
+            {
+                // Ο ίδιος ασφαλής υπολογισμός
+                int patch_idx = out_x * op->out_h + out_y;
+                int x_col_offset = patch_idx * ikk + in_c * kk;
+
+                for (int j = 0; j < op->kernel_size; j++)
                 {
-                    for (register unsigned short i = 0; i < op->kernel_size; i++, x_col_offset++)
+                    for (int i = 0; i < op->kernel_size; i++)
                     {
-                        if (!(st_x+i < op->in_w) | !(st_y+j < op->in_h))
-                            continue;
-                        
-                        input_offset = (st_x+i) + (st_y+j) * op->in_w + in_c * iwih;
-                        img[input_offset] = col[x_col_offset];
+                        if (st_x + i < op->in_w && st_y + j < op->in_h)
+                        {
+                            int input_offset = (st_x + i) + (st_y + j) * op->in_w + in_c * iwih;
+                            img[input_offset] = col[x_col_offset]; 
+                        }
+                        x_col_offset++;
                     }
                 }
             }
-            st_y += op->stride;
         }
-        st_x += op->stride;
     }
 }
-
 static void* pthread_conv_op_forward(void *argv)
 {
     /**
@@ -108,8 +101,9 @@ static void* pthread_conv_op_forward(void *argv)
      * */
     conv_args cp;
     memcpy(&cp, (conv_args *)argv, sizeof(conv_args));
-
-    float *x_col    = cp.op->input_col + cp.batch_id * cp.op->in_units;
+    int col_size_per_image = (cp.op->in_channels * cp.op->kernel_size * cp.op->kernel_size) * (cp.op->out_w * cp.op->out_h);
+    float *x_col = cp.op->input_col + cp.batch_id * col_size_per_image;
+    // float *x_col    = cp.op->input_col + cp.batch_id * cp.op->in_units; i changed it...
     float *t_input  = cp.op->input + cp.batch_id * cp.op->in_units;
     float *t_output = cp.op->output + cp.batch_id * cp.op->out_units;
     int ikk  = cp.op->in_channels * cp.op->kernel_size * cp.op->kernel_size;
@@ -194,12 +188,11 @@ static void* pthread_conv_op_backward(void *argv)
         memset(t_d_weights, 0,  oc * internal * sizeof(float));
         matrix_multiply(args.op->d_output, t_input_col, t_d_weights, oc, owoh, internal);
 
+        // t_d_weights[oc, internal] = dW^T. Must store as dW[ikk, oc] to match weights layout.
         for (int j = 0; j < oc; j++)
         {
-            register int o_offset = j*internal;
-            register int oo_offset = j*ikk + args.st_tunits;
             for (int i = 0; i < internal; i++)
-                args.op->d_weights[oo_offset++] += t_d_weights[o_offset++] / args.op->batchsize; 
+                args.op->d_weights[(args.st_tunits + i) * oc + j] += t_d_weights[j*internal + i] / args.op->batchsize; 
         }
     }
     free(t_d_weights);
@@ -217,8 +210,15 @@ static void* pthread_conv_op_backward(void *argv)
         }
 
         float *d_x_col = (float *)calloc(ikk*owoh, sizeof(float));
-        matrix_transpose(args.op->d_output, owoh, args.op->out_channels);
-        matrix_multiply(args.op->d_output, args.op->weights, d_x_col, owoh, args.op->out_channels, ikk);
+        // d_output is [oc, owoh], transpose to [owoh, oc]
+        matrix_transpose(args.op->d_output, oc, owoh);
+        // d_x_col[owoh, ikk] = d_output[owoh, oc] @ W^T[oc, ikk]
+        // weights is [ikk, oc], need transposed copy [oc, ikk]
+        float *weights_T = (float *)malloc(ikk * oc * sizeof(float));
+        memcpy(weights_T, args.op->weights, ikk * oc * sizeof(float));
+        matrix_transpose(weights_T, ikk, oc);
+        matrix_multiply(args.op->d_output, weights_T, d_x_col, owoh, oc, ikk);
+        free(weights_T);
         col2img(d_x_col, args.op->d_input, args.op);
         free(d_x_col);
     }
@@ -237,27 +237,31 @@ void conv_op_backward(conv_op *op)
      *      op->d_input
      * */
     short tnum = 8; // number of threads
-    if (op->in_channels * op->kernel_size * op->kernel_size < tnum)
+    int ikk = op->in_channels * op->kernel_size * op->kernel_size;
+    if (ikk < tnum)
     {
         conv_args args;
         args.op = op;
         args.st_tunits = 0;
-        args.ed_tunits = op->in_channels * op->kernel_size * op->kernel_size;
+        args.ed_tunits = ikk;
         pthread_conv_op_backward((void *)(&args));
     }else {
         conv_args args[tnum+1];
         pthread_t tid[tnum+1];
-        short internal = ceil(1.0 * op->in_channels * op->kernel_size * op->kernel_size / tnum);
+        short internal = ceil(1.0 * ikk / tnum); //workload per thread
+        short actual_threads = 0;
 
         for (int p = 0; p < tnum; p++)
         {
             args[p].op = op;
             args[p].st_tunits = p*internal;
-            args[p].ed_tunits = MIN(args[p].st_tunits+internal, op->in_channels * op->kernel_size * op->kernel_size);            
+            args[p].ed_tunits = MIN(args[p].st_tunits+internal, ikk);
+            if (args[p].st_tunits >= ikk) break;
+            actual_threads++;
             pthread_create(&tid[p], NULL, pthread_conv_op_backward, (void *)(&args[p]));
         }
 
-        for (int p = 0; p < tnum; p++)
+        for (int p = 0; p < actual_threads; p++)
             pthread_join(tid[p], NULL);
     }
     free(op->input_col);

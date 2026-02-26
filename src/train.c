@@ -14,7 +14,7 @@
 #define MIN(a,b) (((a) < (b)) ? (a) : (b))
 
 // #define LEARNING_RATE 0.001
-#define LEARNING_RATE 0.001
+#define LEARNING_RATE 0.01
 
 
 static struct timespec start, finish; 
@@ -56,9 +56,7 @@ static void cross_entropy_loss(float *delta_preds, const float *preds, const int
     }
     ce_loss /= BATCH_SIZE;
     printf("cross entropy loss on batch data is %f \n", ce_loss);
-    return;
-
-    // whether to use it ?
+    //return; 
     for (int i = 0; i < units; i++)
         delta_preds[i] /= BATCH_SIZE;
 }
@@ -114,7 +112,7 @@ static void momentum_sgd(float *w, float *v_w, float *d_w, int units)
      * */     
     for (int i = 0; i < units; i++)
     {
-        v_w[i] = 0.2 * v_w[i] - 0.8 * LEARNING_RATE * d_w[i];
+        v_w[i] = 0.9 * v_w[i] - LEARNING_RATE * d_w[i];
         CLIP(v_w+i, -1, 1);
         w[i] = w[i] + v_w[i];
     }
@@ -158,16 +156,16 @@ static void gradient_descent_d(void *argv)
     momentum_sgd(net->fc2.bias,     v_fc2_bias,     net->fc2.d_bias,   FC7_LAYER);
     momentum_sgd(net->fc3.bias,     v_fc3_bias,     net->fc3.d_bias,   OUT_LAYER);
 
-    momentum_sgd(net->bn1.gamma,     v_bn1_gamma,     net->bn1.d_gamma,   OUT_LAYER);
-    momentum_sgd(net->bn1.gamma,     v_bn1_gamma,     net->bn1.d_gamma,   OUT_LAYER);
-    momentum_sgd(net->bn1.gamma,     v_bn1_gamma,     net->bn1.d_gamma,   OUT_LAYER);
-    momentum_sgd(net->bn1.gamma,     v_bn1_gamma,     net->bn1.d_gamma,   OUT_LAYER);
-    momentum_sgd(net->bn1.gamma,     v_bn1_gamma,     net->bn1.d_gamma,   OUT_LAYER);
-    momentum_sgd(net->bn1.beta,     v_bn1_beta,     net->bn1.d_beta,   OUT_LAYER);
-    momentum_sgd(net->bn1.beta,     v_bn1_beta,     net->bn1.d_beta,   OUT_LAYER);
-    momentum_sgd(net->bn1.beta,     v_bn1_beta,     net->bn1.d_beta,   OUT_LAYER);
-    momentum_sgd(net->bn1.beta,     v_bn1_beta,     net->bn1.d_beta,   OUT_LAYER);
-    momentum_sgd(net->bn1.beta,     v_bn1_beta,     net->bn1.d_beta,   OUT_LAYER);
+    momentum_sgd(net->bn1.gamma, v_bn1_gamma, net->bn1.d_gamma, C1_CHANNELS*FEATURE1_L*FEATURE1_L);
+    momentum_sgd(net->bn2.gamma, v_bn2_gamma, net->bn2.d_gamma, C2_CHANNELS*FEATURE2_L*FEATURE2_L);
+    momentum_sgd(net->bn3.gamma, v_bn3_gamma, net->bn3.d_gamma, C3_CHANNELS*FEATURE3_L*FEATURE3_L);
+    momentum_sgd(net->bn4.gamma, v_bn4_gamma, net->bn4.d_gamma, C4_CHANNELS*FEATURE4_L*FEATURE4_L);
+    momentum_sgd(net->bn5.gamma, v_bn5_gamma, net->bn5.d_gamma, C5_CHANNELS*FEATURE5_L*FEATURE5_L);
+    momentum_sgd(net->bn1.beta,  v_bn1_beta,  net->bn1.d_beta,  C1_CHANNELS*FEATURE1_L*FEATURE1_L);
+    momentum_sgd(net->bn2.beta,  v_bn2_beta,  net->bn2.d_beta,  C2_CHANNELS*FEATURE2_L*FEATURE2_L);
+    momentum_sgd(net->bn3.beta,  v_bn3_beta,  net->bn3.d_beta,  C3_CHANNELS*FEATURE3_L*FEATURE3_L);
+    momentum_sgd(net->bn4.beta,  v_bn4_beta,  net->bn4.d_beta,  C4_CHANNELS*FEATURE4_L*FEATURE4_L);
+    momentum_sgd(net->bn5.beta,  v_bn5_beta,  net->bn5.d_beta,  C5_CHANNELS*FEATURE5_L*FEATURE5_L);
 }
 
 static void gradient_descent(alexnet *net)
@@ -642,10 +640,11 @@ void alexnet_train(alexnet *net, int epochs)
              *      X   [n,c,h,w]
              *      Y   [n]
              * */
-        get_next_batch(net->batchsize, net->input, batch_Y, 
+        get_same_batch(net->batchsize, net->input, batch_Y, 
                         net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
-        // printf("finished batch\n");
-        
+        // get_next_batch(net->batchsize, net->input, batch_Y, 
+        //                 net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
+        // printf("finished batch\n");        
         clock_gettime(CLOCK_MONOTONIC, &start);
         forward_alexnet(net);
         clock_gettime(CLOCK_MONOTONIC, &finish);
@@ -679,7 +678,7 @@ void alexnet_train(alexnet *net, int epochs)
     }
     printf(">>>>>>>>>>>>>>>>>>>>>>>>>>> training end >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
 
-    alexnet_test(net);   // was alexnet_test(&net) — &net is alexnet**, not alexnet*
+    // alexnet_test(net);   // was alexnet_test(&net) — &net is alexnet**, not alexnet*
 
     fclose(fp);
     free(net->input);
@@ -737,6 +736,8 @@ void alexnet_test(alexnet *net)
 
         for (int i = 0; i < net->batchsize; i++)
             preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
+
+        free_forward_activations(net);   // release all layer outputs allocated by forward
 
 #ifdef SHOW_PREDCITION_DETAIL
         printf("pred[ ");

@@ -90,8 +90,9 @@ void batch_norm_op_backward(batch_norm_op *op)
         x_norm_avg[i] /= op->batchsize;
 
     // calculate delta_input
+    // Pass gradient through BN scaling: d_input = gamma * d_output / sqrt(var + eps)
     for (int i = 0; i < units; i++)
-        op->d_input[i] = 0 - op->gamma[i] * op->d_output[i] * x_norm_avg[i] / sqrt(op->var[i]+EPSILON); 
+        op->d_input[i] = op->gamma[i] * op->d_output[i] / sqrt(op->var[i]+EPSILON); 
 
     free(x_norm_avg);
     free(op->var);

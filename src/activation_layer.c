@@ -51,12 +51,11 @@ void relu_op_forward(nonlinear_op *op)
 
 void relu_op_backward(nonlinear_op *op)
 {
-    register float *input = op->input;
     for (register int i = 0; i < op->units; i++)
     {
-        register float tmp=0;
+        register float tmp = 0;
         for (int p = 0; p < op->batchsize; p++)
-            tmp += (*(input++) > 0);
+            tmp += (op->input[p * op->units + i] > 0);
 
         op->d_input[i] = op->d_output[i] * (tmp / op->batchsize);
     }

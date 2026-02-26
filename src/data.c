@@ -231,6 +231,45 @@ void get_next_batch(int n, float *X, int *Y,
 
 
 
+void get_same_batch(int n, float *X, int *Y, 
+                        int w, int h, int c, int CLASSES, FILE *fp)
+{
+    /**
+     * sample next batch of data for training model
+     * 
+     * Input:
+     *      n
+     *      w, h, c
+     *      CLASSES
+     *      fp
+     * Output:
+     *      X   [n,c,h,w]
+     *      Y   [n]
+     * */
+    // printf("entering get_next_batch\n");
+    image img;
+    int label,idx;
+    char imgpath[256];
+    int imagesize = w*h*c;
+    rewind(fp);
+    for(int i=0; i<n; i++)
+    {
+        if (fscanf(fp, "%d %s", &label, imgpath) != 2) { //if it reads something that is not image the rewind
+            rewind(fp);
+            if (fscanf(fp, "%d %s", &label, imgpath) != 2) {
+                fprintf(stderr, "Error: images.list is empty or unreadable\n");
+                break;
+            }
+        }
+
+        Y[i] = label;
+        img = load_image(imgpath, w, h, c, 0);
+        memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
+        free_image(&img);   // free each image after copying its data
+    }
+
+}
+
 
 
 
