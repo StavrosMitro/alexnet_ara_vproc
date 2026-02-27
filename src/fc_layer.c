@@ -181,14 +181,14 @@ void free_fc_dweights(fc_op *op)
     free(op->d_bias);
 }
 
-void save_fc_weights(fc_op *op, FILE *fp)
+void save_fc_weights(fc_op *op )
 {
-    fwrite(op->weights, sizeof(float), op->in_units * op->out_units, fp);
-    fwrite(op->bias,    sizeof(float), op->out_units, fp);
+    // fwrite(op->weights, sizeof(float), op->in_units * op->out_units, fp);
+    // fwrite(op->bias,    sizeof(float), op->out_units, fp);
 }
 
-void load_fc_weights(fc_op *op, FILE *fp)
+void load_fc_weights(fc_op *op, float *w_array, float *b_array)
 {
-    fread(op->weights, sizeof(float), op->in_units * op->out_units, fp);
-    fread(op->bias,    sizeof(float), op->out_units, fp);
+    op->weights = w_array;
+    op->bias = b_array;
 }

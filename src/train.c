@@ -627,7 +627,7 @@ void alexnet_train(alexnet *net, int epochs)
         // >>>>>load data<<<<<
         // batch_X <-- images
         // batch_Y <-- labels 
-        // void get_next_batch(int n, float *X, int *Y, int w, int h, int c, int CLASSES, FILE *fp)
+        // void get_next_batch(int n, float *X, int *Y, int w, int h, int c, int CLASSES )
             /**
              * sample next batch of data for training model
              * 

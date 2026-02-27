@@ -1,41 +1,54 @@
-CC=gcc
+# ------------------------------------------------------------------------------
+# Toolchain Setup (Matching the Ara LLVM flow)
+# ------------------------------------------------------------------------------
+# If LLVM_INSTALL_DIR is not set in your environment, it will use standard clang
+LLVM_INSTALL_DIR ?= /usr
+RISCV_CC = $(LLVM_INSTALL_DIR)/bin/clang
+RISCV_OBJDUMP = $(LLVM_INSTALL_DIR)/bin/llvm-objdump
+RISCV_STRIP = $(LLVM_INSTALL_DIR)/bin/llvm-strip
 
+# ------------------------------------------------------------------------------
+# Architecture and Flags
+# ------------------------------------------------------------------------------
+# Clang requires the --target flag for cross-compilation
+TARGET_TRIPLE = --target=riscv64-unknown-elf
+ARCH_FLAGS = -march=rv64gcv -mabi=lp64d
 
-TARGET=alexnet
-OBJDIR=./obj/
-SRC=./src/
-CLFAGS=-w -lm -lpthread -g 
+# Optimization flags for Clang to encourage RVV auto-vectorization
+OPT_FLAGS = -O3 -fno-vectorize -mllvm --riscv-v-vector-bits-min=128
 
-LAYER_OBJ=activation_layer.o batchnorm_layer.o convolution_layer.o dropout_layer.o maxpooling_layer.o fc_layer.o
+CFLAGS = -w -g $(TARGET_TRIPLE) $(ARCH_FLAGS) $(OPT_FLAGS)
+LDFLAGS = -lm -lpthread
+
+# ------------------------------------------------------------------------------
+# Directories and Files
+# ------------------------------------------------------------------------------
+TARGET = alexnet
+OBJDIR = ./obj/
+SRC = ./src/
+
+LAYER_OBJ = activation_layer.o batchnorm_layer.o convolution_layer.o dropout_layer.o maxpooling_layer.o fc_layer.o
 LAYER_OBJS = $(addprefix $(OBJDIR), $(LAYER_OBJ))
 
-TAR_OBJ=train.o inference.o data.o
+TAR_OBJ = train.o inference.o data.o matrix.o
 TAR_OBJS = $(addprefix $(OBJDIR), $(TAR_OBJ))
 
+# ------------------------------------------------------------------------------
+# Build Rules
+# ------------------------------------------------------------------------------
+all: $(TARGET)
 
 $(OBJDIR):
-	mkdir -p $(OBJDIR) 
+	mkdir -p $(OBJDIR)
 
-$(TARGET): $(TAR_OBJS) $(LAYER_OBJS) 
-	$(CC) -o $(OBJDIR)matrix.o -c $(SRC)matrix.c $(CLFAGS)
-	$(CC) -o $@	$(SRC)alexnet.c $(TAR_OBJS) $(LAYER_OBJS) $(OBJDIR)matrix.o $(CLFAGS)
+$(OBJDIR)%.o: $(SRC)%.c | $(OBJDIR)
+	$(RISCV_CC) $(CFLAGS) -c $< -o $@
 
-$(TAR_OBJS):
-	$(CC) -o $(OBJDIR)train.o -c $(SRC)train.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)inference.o -c $(SRC)inference.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)data.o -c $(SRC)data.c $(CLFAGS)
-
-$(LAYER_OBJS):
-	$(CC) -o $(OBJDIR)activation_layer.o -c $(SRC)activation_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)batchnorm_layer.o -c $(SRC)batchnorm_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)convolution_layer.o -c $(SRC)convolution_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)dropout_layer.o -c $(SRC)dropout_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)maxpooling_layer.o -c $(SRC)maxpooling_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)fc_layer.o -c $(SRC)fc_layer.c $(CLFAGS)
-
-
-all: $(OBJDIR) $(TARGET)
-
+$(TARGET): $(TAR_OBJS) $(LAYER_OBJS) $(SRC)alexnet.c
+	$(RISCV_CC) $(CFLAGS) $(SRC)alexnet.c $(TAR_OBJS) $(LAYER_OBJS) -o $@ $(LDFLAGS)
+	# Matching the Ara Makefile's post-compilation flow: Dump and Strip
+	$(RISCV_OBJDUMP) -d $@ > $@.dump
+	$(RISCV_STRIP) $@ -S --strip-unneeded
 
 clean: 
-	rm -rf $(OBJDIR) $(TARGET)
+	rm -rf $(OBJDIR) $(TARGET) $(TARGET).dump

@@ -292,15 +292,24 @@ void free_conv_dweights(conv_op *op)
     free(op->d_bias);
 }
 
-void save_conv_weights(conv_op *op, FILE *fp)
+void save_conv_weights(conv_op *op )
 {
-    fwrite(op->weights, sizeof(float), op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, fp);
-    fwrite(op->bias,    sizeof(float), op->out_channels, fp);
+    
+    // fwrite(op->weights, sizeof(float), op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, fp);
+    // fwrite(op->bias,    sizeof(float), op->out_channels, fp);
 }
 
 
-void load_conv_weights(conv_op *op, FILE *fp)
+// void load_conv_weights(conv_op *op )
+// {
+//     fread(op->weights, sizeof(float), op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, fp);
+//     fread(op->bias,    sizeof(float), op->out_channels, fp);
+// }
+
+
+void load_conv_weights(conv_op *op, float *w_array, float *b_array)
 {
-    fread(op->weights, sizeof(float), op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, fp);
-    fread(op->bias,    sizeof(float), op->out_channels, fp);
+    ///passing addresses
+    op->weights = w_array;
+    op->bias = b_array;
 }

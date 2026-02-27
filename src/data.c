@@ -13,6 +13,7 @@
 #include <sys/types.h>
 #include <dirent.h>
 #include <unistd.h>
+#include "image_inference.h"
 
 
 void make_image(image *img, int w, int h, int c)
@@ -135,8 +136,12 @@ void resize_image(image *im, int w, int h)
     free_image(&resized);
 }
 
-image load_image(char *filename, int W, int H, int channels, int is_h_flip)
-{
+image load_image(char *start_img, int W, int H, int channels, int is_h_flip) //we want to pass a pointer to the start of the array of each image.
+{ //so that 4d array w,h,c,image and we traverse through arrays
+
+
+
+
     /**
      * load image from file
      * 
@@ -147,11 +152,14 @@ image load_image(char *filename, int W, int H, int channels, int is_h_flip)
      * Return:
      *      image
      * */
-    int w, h, c;
-    unsigned char *data = stbi_load(filename, &w, &h, &c, channels);
+
+    int w=img_data_w;
+    int h=img_data_h;
+    int c=img_data_c;
+    unsigned char *data = start_img;
     if (!data)
     {
-        printf("Error! Can't load image %s! \n", filename);
+        printf("Error! Can't load image %p! \n", start_img);
         exit(0);
     }
     if (channels)
@@ -192,7 +200,7 @@ image load_image(char *filename, int W, int H, int channels, int is_h_flip)
 
 
 void get_next_batch(int n, float *X, int *Y, 
-                        int w, int h, int c, int CLASSES, FILE *fp)
+                        int w, int h, int c, int CLASSES )
 {
     /**
      * sample next batch of data for training model
@@ -232,7 +240,7 @@ void get_next_batch(int n, float *X, int *Y,
 
 
 void get_same_batch(int n, float *X, int *Y, 
-                        int w, int h, int c, int CLASSES, FILE *fp)
+                        int w, int h, int c, int CLASSES )
 {
     /**
      * sample next batch of data for training model

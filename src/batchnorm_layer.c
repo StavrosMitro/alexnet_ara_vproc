@@ -124,14 +124,17 @@ void free_batchnorm_dweights(batch_norm_op *op)
     free(op->d_beta);
 }
 
-void save_batchnorm_weights(batch_norm_op *op, FILE *fp)
+void save_batchnorm_weights(batch_norm_op *op )
 {
-    fwrite(op->gamma, sizeof(float), op->units, fp);
-    fwrite(op->beta,  sizeof(float), op->units, fp);
+    // fwrite(op->gamma, sizeof(float), op->units, fp);
+    // fwrite(op->beta,  sizeof(float), op->units, fp);
 }
 
-void load_batchnorm_weights(batch_norm_op *op, FILE *fp)
+void load_batchnorm_weights(batch_norm_op *op, float *gamma, float *beta, float *mean, float *var)
 {
-    fread(op->gamma, sizeof(float), op->units, fp);
-    fread(op->beta,  sizeof(float), op->units, fp);
+    //passing address
+    op->gamma = gamma;
+    op->beta = beta;
+    op->avg = mean;
+    op->var = var;
 }

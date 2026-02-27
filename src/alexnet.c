@@ -8,6 +8,7 @@
 #include <time.h>
 #include <assert.h>
 #include "alexnet.h"
+#include "weights.h"
 
 
 void metrics(float *ret, int *preds, int *labels, 
@@ -509,59 +510,87 @@ static void gauss_initialization(float *p, int n, int in_units, int out_units)
 //
 // save trainable weights of network
 //
-void save_alexnet(alexnet *net, char *filename)
+void save_alexnet(alexnet *net)
 {
     /**
      * save weights of net to file
      * */
-    FILE *fp = fopen(filename, "wb");
-    save_conv_weights(&(net->conv1), fp);
-    save_conv_weights(&(net->conv2), fp);
-    save_conv_weights(&(net->conv3), fp);
-    save_conv_weights(&(net->conv4), fp);
-    save_conv_weights(&(net->conv5), fp);
-    save_fc_weights(&(net->fc1), fp);
-    save_fc_weights(&(net->fc2), fp);
-    save_fc_weights(&(net->fc3), fp);
-    save_batchnorm_weights(&(net->bn1), fp);
-    save_batchnorm_weights(&(net->bn2), fp);
-    save_batchnorm_weights(&(net->bn3), fp);
-    save_batchnorm_weights(&(net->bn4), fp);
-    save_batchnorm_weights(&(net->bn5), fp);
-    fclose(fp);
-    printf("Save weights to \"%s\" successfully... \n", filename);
+    // FILE *fp = fopen(filename, "wb");
+    // save_conv_weights(&(net->conv1), fp);
+    // save_conv_weights(&(net->conv2), fp);
+    // save_conv_weights(&(net->conv3), fp);
+    // save_conv_weights(&(net->conv4), fp);
+    // save_conv_weights(&(net->conv5), fp);
+    // save_fc_weights(&(net->fc1), fp);
+    // save_fc_weights(&(net->fc2), fp);
+    // save_fc_weights(&(net->fc3), fp);
+    // save_batchnorm_weights(&(net->bn1), fp);
+    // save_batchnorm_weights(&(net->bn2), fp);
+    // save_batchnorm_weights(&(net->bn3), fp);
+    // save_batchnorm_weights(&(net->bn4), fp);
+    // save_batchnorm_weights(&(net->bn5), fp);
+    // fclose(fp);
+    printf("NOT SAVED WEIGHTS\n");
 }
 
 //
 // load trainable weights of network
 //
-void load_alexnet(alexnet *net, char *filename)
+// void load_alexnet(alexnet *net)
+// {
+//     /**
+//      * load weights of network from file
+//      * */
+//     FILE *fp = fopen(filename, "rb");
+//     if (fp == NULL) {
+//         fprintf(stderr, "Error: Cannot open weights file \"%s\"\n", filename);
+//         exit(1);
+//     }
+//     load_conv_weights(&(net->conv1), fp);
+//     load_conv_weights(&(net->conv2), fp);
+//     load_conv_weights(&(net->conv3), fp);
+//     load_conv_weights(&(net->conv4), fp);
+//     load_conv_weights(&(net->conv5), fp);
+//     load_fc_weights(&(net->fc1), fp);
+//     load_fc_weights(&(net->fc2), fp);
+//     load_fc_weights(&(net->fc3), fp);
+//     load_batchnorm_weights(&(net->bn1), fp);
+//     load_batchnorm_weights(&(net->bn2), fp);
+//     load_batchnorm_weights(&(net->bn3), fp);
+//     load_batchnorm_weights(&(net->bn4), fp);
+//     load_batchnorm_weights(&(net->bn5), fp);
+//     fclose(fp);
+//     printf("Load weights from \"%s\" successfully... \n", filename);
+// }
+
+void load_alexnet(alexnet *net)
 {
     /**
-     * load weights of network from file
-     * */
-    FILE *fp = fopen(filename, "rb");
-    if (fp == NULL) {
-        fprintf(stderr, "Error: Cannot open weights file \"%s\"\n", filename);
-        exit(1);
-    }
-    load_conv_weights(&(net->conv1), fp);
-    load_conv_weights(&(net->conv2), fp);
-    load_conv_weights(&(net->conv3), fp);
-    load_conv_weights(&(net->conv4), fp);
-    load_conv_weights(&(net->conv5), fp);
-    load_fc_weights(&(net->fc1), fp);
-    load_fc_weights(&(net->fc2), fp);
-    load_fc_weights(&(net->fc3), fp);
-    load_batchnorm_weights(&(net->bn1), fp);
-    load_batchnorm_weights(&(net->bn2), fp);
-    load_batchnorm_weights(&(net->bn3), fp);
-    load_batchnorm_weights(&(net->bn4), fp);
-    load_batchnorm_weights(&(net->bn5), fp);
-    fclose(fp);
-    printf("Load weights from \"%s\" successfully... \n", filename);
-}
+     * Bind the network's layers directly to the global SRAM arrays
+     */
+     
+    // Convolutions
+    load_conv_weights(&(net->conv1), conv1_weights, conv1_bias);
+    load_conv_weights(&(net->conv2), conv2_weights, conv2_bias);
+    load_conv_weights(&(net->conv3), conv3_weights, conv3_bias);
+    // Note: Assuming conv4 and conv5 use their respective arrays
+    load_conv_weights(&(net->conv4), conv4_weights, conv4_bias); 
+    load_conv_weights(&(net->conv5), conv5_weights, conv5_bias);
 
+    // Fully Connected
+    load_fc_weights(&(net->fc1), fc1_weights, fc1_bias);
+    load_fc_weights(&(net->fc2), fc2_weights, fc2_bias);
+    load_fc_weights(&(net->fc3), fc3_weights, fc3_bias);
+
+    // Batch Normalization
+    load_batchnorm_weights(&(net->bn1), bn1_gamma, bn1_beta, bn1_mean, bn1_var);
+    load_batchnorm_weights(&(net->bn2), bn2_gamma, bn2_beta, bn2_mean, bn2_var);
+    load_batchnorm_weights(&(net->bn3), bn3_gamma, bn3_beta, bn3_mean, bn3_var);
+    load_batchnorm_weights(&(net->bn4), bn4_gamma, bn4_beta, bn4_mean, bn4_var);
+    load_batchnorm_weights(&(net->bn5), bn5_gamma, bn5_beta, bn5_mean, bn5_var);
+
+    printf("Network pointers successfully bound to RAM arrays! \n");
+}
 
 void setup_alexnet(alexnet *net, short batchsize)
 {
@@ -720,12 +749,12 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->fc3.out_units = OUT_LAYER;
 }
 
-void alexnet_init_weights(alexnet *net, char *weights_path)
+void alexnet_init_weights(alexnet *net)
 {
 
-    if(weights_path != NULL) // load a pre-trained model
+    if(net != NULL) // load a pre-trained model
     {
-        load_alexnet(net, weights_path);
+        load_alexnet(net);
         return;
     }
 
@@ -802,16 +831,16 @@ int main(int argc, char* argv[])
                 sscanf(argv[i+1], "%d", &batchsize);
             if (0 == strcmp(argv[i], "-epochs"))
                 sscanf(argv[i+1], "%d", &epochs);
-            if (0 == strcmp(argv[i], "-load_pretrained"))
-            {
-                is_load=1;
-                sprintf(weights_in_path, "%s", argv[i+1]);
-            }
-            if (0 == strcmp(argv[i], "-save"))
-            {
-                is_save=1;
-                sprintf(weights_out_path, "%s", argv[i+1]);
-            }
+            // if (0 == strcmp(argv[i], "-load_pretrained"))
+            // {
+            //     is_load=1;
+            //     sprintf(weights_in_path, "%s", argv[i+1]);
+            // }
+            // if (0 == strcmp(argv[i], "-save"))
+            // {
+            //     is_save=1;
+            //     sprintf(weights_out_path, "%s", argv[i+1]);
+            // }
         }
 
         printf("batch size: %d \n", batchsize);
@@ -822,13 +851,13 @@ int main(int argc, char* argv[])
         malloc_alexnet(&net);
         printf("allocation of net struct\n"); 
         if (is_load) {
-            alexnet_init_weights(&net, weights_in_path);
+            alexnet_init_weights(&net);
         }else {
-            alexnet_init_weights(&net, NULL);
+            alexnet_init_weights(&net);
         }
         alexnet_train(&net, epochs);
         if (is_save)
-            save_alexnet(&net, weights_out_path);
+            save_alexnet(&net);
         free_alexnet(&net);
 
     }else if (0 == strcmp(argv[1], "inference"))
@@ -847,7 +876,7 @@ int main(int argc, char* argv[])
         }
         setup_alexnet(&net, 1);
         malloc_alexnet(&net);    
-        alexnet_init_weights(&net, weights_path);
+        alexnet_init_weights(&net);
         printf("alexnet setup fininshed. Waiting for inference...\n");
         alexnet_inference(&net, img_path);
         //alexnet_inference(&net, argv[2]);

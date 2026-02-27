@@ -25,5 +25,5 @@ inline void free_fc_weights(fc_op *op);
 inline void calloc_fc_dweights(fc_op *op);
 inline void free_fc_dweights(fc_op *op);
 
-inline void load_fc_weights(fc_op *op, FILE *fp);
-inline void save_fc_weights(fc_op *op, FILE *fp);
+inline void load_fc_weights(fc_op *op, float *w_array, float *b_array);
+inline void save_fc_weights(fc_op *op );
