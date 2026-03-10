@@ -41,6 +41,11 @@ single_conv: $(LAYER_OBJS) $(OBJDIR)data.o $(OBJDIR)matrix.o
 		$(OBJDIR)data.o $(OBJDIR)convolution_layer.o $(OBJDIR)matrix.o \
 		-I$(SRC) $(CLFAGS)
 
+single_fc: $(LAYER_OBJS) $(OBJDIR)data.o $(OBJDIR)matrix.o
+	$(CC) -O2 -o single_fc $(SRC)single_fc.c \
+		$(OBJDIR)data.o $(OBJDIR)fc_layer.o $(OBJDIR)matrix.o \
+		-I$(SRC) $(CLFAGS)
+
 $(OBJDIR)matrix.o:
 	$(CC) -o $(OBJDIR)matrix.o -c $(SRC)matrix.c $(CLFAGS)
 
@@ -49,4 +54,4 @@ $(OBJDIR)data.o:
 
 
 clean: 
-	rm -rf $(OBJDIR) $(TARGET) single_conv
+	rm -rf $(OBJDIR) $(TARGET) single_conv single_fc

@@ -145,6 +145,8 @@ int argmax(float *arr, int n)
 
 static struct timespec start, finish; 
 static float duration;
+
+
 void forward_alexnet(alexnet *net)
 {
     net->conv1.input = net->input;
@@ -606,7 +608,9 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv1.in_units = IN_CHANNELS*FEATURE0_L*FEATURE0_L;
     net->conv1.out_units = C1_CHANNELS*FEATURE1_L*FEATURE1_L;
 
-    net->bn1.units = net->conv1.out_units;
+    net->bn1.units        = net->conv1.out_units;
+    net->bn1.channels     = C1_CHANNELS;
+    net->bn1.spatial_size = FEATURE1_L * FEATURE1_L;
 
     net->relu1.units = net->bn1.units;
     
@@ -634,7 +638,9 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv2.in_units = net->mp1.out_units;
     net->conv2.out_units = C2_CHANNELS*FEATURE2_L*FEATURE2_L;
 
-    net->bn2.units = net->conv2.out_units;
+    net->bn2.units        = net->conv2.out_units;
+    net->bn2.channels     = C2_CHANNELS;
+    net->bn2.spatial_size = FEATURE2_L * FEATURE2_L;
 
     net->relu2.units = net->bn2.units;
 
@@ -660,7 +666,9 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv3.in_units = net->mp2.out_units;
     net->conv3.out_units = C3_CHANNELS*FEATURE3_L*FEATURE3_L;
 
-    net->bn3.units = net->conv3.out_units;
+    net->bn3.units        = net->conv3.out_units;
+    net->bn3.channels     = C3_CHANNELS;
+    net->bn3.spatial_size = FEATURE3_L * FEATURE3_L;
 
     net->relu3.units = net->bn3.units;
 
@@ -676,7 +684,9 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv4.in_units = net->relu3.units;
     net->conv4.out_units = C4_CHANNELS*FEATURE4_L*FEATURE4_L;
 
-    net->bn4.units = net->conv4.out_units;
+    net->bn4.units        = net->conv4.out_units;
+    net->bn4.channels     = C4_CHANNELS;
+    net->bn4.spatial_size = FEATURE4_L * FEATURE4_L;
 
     net->relu4.units = net->bn4.units;
 
@@ -692,7 +702,9 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv5.in_units = net->relu4.units;
     net->conv5.out_units = C5_CHANNELS*FEATURE5_L*FEATURE5_L;
 
-    net->bn5.units = net->conv5.out_units;
+    net->bn5.units        = net->conv5.out_units;
+    net->bn5.channels     = C5_CHANNELS;
+    net->bn5.spatial_size = FEATURE5_L * FEATURE5_L;
 
     net->relu5.units = net->bn5.units;
 
@@ -757,22 +769,22 @@ void alexnet_init_weights(alexnet *net, char *weights_path)
     for(i=0; i<OUT_LAYER; i++)
         net->fc3.bias[i] = 1;
 
-    for(i=0; i<(net->bn1.units); i++)
+    for(i=0; i<(net->bn1.channels); i++)
         net->bn1.gamma[i] = 1;
-    for(i=0; i<(net->bn2.units); i++)
+    for(i=0; i<(net->bn2.channels); i++)
         net->bn2.gamma[i] = 1;
-    for(i=0; i<(net->bn3.units); i++)
+    for(i=0; i<(net->bn3.channels); i++)
         net->bn3.gamma[i] = 1;
-    for(i=0; i<(net->bn4.units); i++)
+    for(i=0; i<(net->bn4.channels); i++)
         net->bn4.gamma[i] = 1;
-    for(i=0; i<(net->bn5.units); i++)
+    for(i=0; i<(net->bn5.channels); i++)
         net->bn5.gamma[i] = 1;
     
-    memset(net->bn1.beta, 0, sizeof(float)*(net->bn1.units));
-    memset(net->bn2.beta, 0, sizeof(float)*(net->bn2.units));
-    memset(net->bn3.beta, 0, sizeof(float)*(net->bn3.units));
-    memset(net->bn4.beta, 0, sizeof(float)*(net->bn4.units));
-    memset(net->bn5.beta, 0, sizeof(float)*(net->bn5.units));
+    memset(net->bn1.beta, 0, sizeof(float)*(net->bn1.channels));
+    memset(net->bn2.beta, 0, sizeof(float)*(net->bn2.channels));
+    memset(net->bn3.beta, 0, sizeof(float)*(net->bn3.channels));
+    memset(net->bn4.beta, 0, sizeof(float)*(net->bn4.channels));
+    memset(net->bn5.beta, 0, sizeof(float)*(net->bn5.channels));
 }
 
 

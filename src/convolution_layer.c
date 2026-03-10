@@ -216,7 +216,7 @@ static void* pthread_conv_op_backward(void *argv)
         {
             memcpy((void *)(t_input_col+j*internal), 
                     (void *)(args.op->input_col+p*owoh*ikk + j*ikk + args.st_tunits), //index= x*(Y*Z) + y*Z + z , X=batchsize, Y=ikk, Z=owoh 
-                        sizeof(float)*internal);
+                        sizeof(float)*internal); // sizeof(float)*internal epeidh kathe thread tha parei tosa pixels apo to kernel. ed_tunits - st_tunits = internals
         }
         memset(t_d_weights, 0,  oc * internal * sizeof(float));
         matrix_multiply(args.op->d_output, t_input_col, t_d_weights, oc, owoh, internal);
@@ -236,7 +236,8 @@ static void* pthread_conv_op_backward(void *argv)
         // calculte delta_input and delta_bias
         for (int i = 0; i < args.op->out_channels; i++)
         {
-            register int tmp=0;
+            // register int tmp=0;
+            register float tmp = 0.0f;
             for (int p = i*owoh; p < (i+1)*owoh; p++)
                 tmp += args.op->d_output[p];
             args.op->d_bias[i] = tmp;
@@ -250,7 +251,7 @@ static void* pthread_conv_op_backward(void *argv)
         float *weights_T = (float *)malloc(ikk * oc * sizeof(float));
         memcpy(weights_T, args.op->weights, ikk * oc * sizeof(float));
         matrix_transpose(weights_T, ikk, oc);
-        matrix_multiply(args.op->d_output, weights_T, d_x_col, owoh, oc, ikk);
+        matrix_multiply(args.op->d_output, weights_T, d_x_col, owoh, oc, ikk); //apo theoria prepei dX=dY*W^T
         free(weights_T);
         col2img(d_x_col, args.op->d_input, args.op);
         free(d_x_col);

@@ -1,12 +1,36 @@
 //
 // File:        batchnorm_layer.c
 // Description: Implementation of batch normalization layer
-// Author:      Haris Wang
-//
+// Author:
+
+
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
 #include "batchnorm_layer.h"
+
+
+/*
+
+typedef struct batch_norm_op {
+    float *input; float *d_input;
+    float *output; float *d_output;
+    float *gamma; float *d_gamma; --> per channel
+    float *beta; float *d_beta; --> per channel
+
+    int units;
+    int channels;
+    int spatial_size;
+    short batchsize;
+    
+    float *x_norm;
+    float *avg;
+    float *var;
+} batch_norm_op;
+ 
+*/
+
+
 
 void batch_norm_op_forward(batch_norm_op *op)
 {
@@ -17,93 +41,163 @@ void batch_norm_op_forward(batch_norm_op *op)
     op->var    = (float *)calloc(op->units, sizeof(float));
     op->x_norm = (float *)malloc(op->batchsize * (op->units) * sizeof(float));
 
-    register int i, p;
+    register int i, p, c;
 
     // calculate mean for each unit along batch axis
-    register int offset = 0;
-    for (p = 0; p < op->batchsize; p++)
-    {
-        for (i = 0; i < op->units; i++)
-            op->avg[i] += input[offset++];
-    }
-    for (i = 0; i < op->units; i++)
-        op->avg[i] /= op->batchsize;
+    // [image_0: unit_0, unit_1, ..., unit_N, image_1: unit_0, ..., image_B: ..., unit_N]
+    //batch_idx * (C*H*W) + c*(H*W) + h*W + w
 
-    // calculate variance for each unit along batch axis
-    offset = 0;
-    for (p = 0; p < op->batchsize; p++)
-    {
-        for (i = 0; i < op->units; i++)
-        {
-            register float tmp = input[offset++] - op->avg[i];
-            op->var[i] += tmp*tmp;
+    register int offset = 0;
+
+    for (p=0; p< op->batchsize; p++) {
+        for (c=0; c < op->channels; c++) {
+            for (i=0; i < op-> spatial_size; i++) {
+                op->avg[c] += input[offset++];
+            }
         }
     }
-    for (i = 0; i < op->units; i++)
-        op->var[i] /= op->batchsize;
+    offset=0;
+    register float factor = 1.0f / (op->batchsize * op->spatial_size);
+    register float diff = 0;
+    for (c = 0; c < op->channels; c++)
+        op->avg[c] *= factor;
+
+    for (p=0; p< op->batchsize; p++) {
+        for (c=0; c < op->channels; c++) {
+            for (i=0; i < op-> spatial_size; i++) {
+                diff = input[offset++] - op->avg[c];
+                op->var[c] += diff * diff;
+            }
+        }
+    }
+
+    for (c = 0; c < op->channels; c++)
+        op->var[c] *= factor;
 
     register float *gamma = op->gamma;
     register float *beta = op->beta;
+
+
     offset = 0;
-    for (p = 0; p < op->batchsize; p++)
-    {
-        for (i = 0; i < op->units; i++)
-        {
-            // calculate normalized x 
-            op->x_norm[offset] = (input[offset] - op->avg[i]) / sqrt(op->var[i] + EPSILON); 
-            // scale & shift
-            output[offset] = gamma[i] * op->x_norm[offset] + beta[i];
-            offset++;
+    register float inv_std;
+
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < op->channels; c++) {
+            inv_std = 1.0f / sqrtf(op->var[c] + EPSILON);
+            for (int s = 0; s < op->spatial_size; s++) {
+                op->x_norm[offset] = (input[offset] - op->avg[c]) * inv_std;
+
+                output[offset] = op->gamma[c] * op->x_norm[offset]  + op->beta[c];
+                offset++;
+            }
         }
     }
 
-    free(op->avg);
+    // free(op->avg);
+    //where to free in inference? memory leak
 }
+
 
 void batch_norm_op_backward(batch_norm_op *op)
 {
-    int   units       = op->units;
-    float *x_norm_avg = (float *)calloc(units, sizeof(float));
+    int units = op->units;
+    int channels = op->channels;
+    int spatial_size = op->spatial_size;
 
-    // calculate delta_gamma
-    register int offset = 0;
-    for (int p = 0; p < op->batchsize; p++)
-    {
-        for (int i = 0; i < units; i++)
-            op->d_gamma[i] += op->x_norm[offset++] * op->d_output[i];
+    float *x_norm_avg = (float *)calloc(units, sizeof(float));
+    for (int c = 0; c < op->channels; c++) {
+        op->d_gamma[c] = 0.0f;
     }
+    
+    
+    // calculate delta_gamma
+
+    register int offset = 0;
+
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < op->channels; c++) {
+            for (int s = 0; s < op->spatial_size; s++) {
+                op->d_gamma[c] += op->x_norm[offset] * op->d_output[offset];
+                offset++;
+            }
+        }
+    }
+
+
     for (int i = 0; i < units; i++)
-        op->d_gamma[i] /= op->batchsize;
+        op->d_gamma[i] /= spatial_size * channels;
 
     // calculate delta_beta
-    for (int i = 0; i < units; i++)
-        op->d_beta[i] += op->d_output[i];
-
-    // calculate average of normlized x along batch axis
     offset = 0;
-    for (int p = 0; p < op->batchsize; p++)
-    {
-        for (int i = 0; i < units; i++)
-            x_norm_avg[i] += op->x_norm[offset++];
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < op->channels; c++) {
+            for (int s = 0; s < op->spatial_size; s++) {
+                op->d_beta[c] += op->d_output[offset++];
+            }
+        }
     }
-    for (int i = 0; i < units; i++)
-        x_norm_avg[i] /= op->batchsize;
+    int total_elements = op->batchsize * op->channels * op->spatial_size;
+    float *dxnorm = (float*)malloc(total_elements * sizeof(float));
+    float *S1 = (float*)calloc(op->channels, sizeof(float));
+    float *S2 = (float*)calloc(op->channels, sizeof(float));
 
-    // calculate delta_input
-    // Pass gradient through BN scaling: d_input = gamma * d_output / sqrt(var + eps)
-    for (int i = 0; i < units; i++)
-        op->d_input[i] = op->gamma[i] * op->d_output[i] / sqrt(op->var[i]+EPSILON); 
+    offset = 0;
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < op->channels; c++) {
+            for (int s = 0; s < op->spatial_size; s++) {
+                dxnorm[offset] = op->d_output[offset] * op->gamma[c];
+                offset++;
+            }
+        }
+    }
 
+
+    offset = 0;
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < op->channels; c++) {
+            for (int s = 0; s < op->spatial_size; s++) {
+                float dxn = dxnorm[offset];
+                float xn = op->x_norm[offset];
+                S1[c] += dxn;
+                S2[c] += dxn * xn;
+                offset++;
+            }
+        }
+    }
+
+    float *dx = (float*)malloc(total_elements * sizeof(float));
+    float M = (float)(op->batchsize * op->spatial_size);
+    offset = 0;
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < op->channels; c++) {
+            float inv_std = 1.0f / sqrtf(op->var[c] + EPSILON);
+            float s1_c = S1[c];
+            float s2_c = S2[c];
+            for (int s = 0; s < op->spatial_size; s++) {
+                float dxn = dxnorm[offset];
+                float xn = op->x_norm[offset];
+                float term = (s1_c + xn * s2_c) / M;
+                dx[offset] = inv_std * (dxn - term);
+                offset++;
+            }
+        }
+    }
+
+
+    free(dxnorm);
+    free(S1);
+    free(S2);
     free(x_norm_avg);
     free(op->var);
     free(op->x_norm);
+    free(op->avg);
 }
 
 
 void calloc_batchnorm_weights(batch_norm_op *op)
 {
-    op->gamma = (float *)calloc(op->units, sizeof(float));
-    op->beta  = (float *)calloc(op->units, sizeof(float));
+    op->gamma = (float *)calloc(op->channels, sizeof(float));
+    op->beta  = (float *)calloc(op->channels, sizeof(float));
 }
 
 void free_batchnorm_weights(batch_norm_op *op)
@@ -114,8 +208,8 @@ void free_batchnorm_weights(batch_norm_op *op)
 
 void calloc_batchnorm_dweights(batch_norm_op *op)
 {
-    op->d_gamma = (float *)calloc(op->units, sizeof(float));
-    op->d_beta  = (float *)calloc(op->units, sizeof(float));
+    op->d_gamma = (float *)calloc(op->channels, sizeof(float));
+    op->d_beta  = (float *)calloc(op->channels, sizeof(float));
 }
 
 void free_batchnorm_dweights(batch_norm_op *op)
@@ -126,12 +220,12 @@ void free_batchnorm_dweights(batch_norm_op *op)
 
 void save_batchnorm_weights(batch_norm_op *op, FILE *fp)
 {
-    fwrite(op->gamma, sizeof(float), op->units, fp);
-    fwrite(op->beta,  sizeof(float), op->units, fp);
+    fwrite(op->gamma, sizeof(float), op->channels, fp);
+    fwrite(op->beta,  sizeof(float), op->channels, fp);
 }
 
 void load_batchnorm_weights(batch_norm_op *op, FILE *fp)
 {
-    fread(op->gamma, sizeof(float), op->units, fp);
-    fread(op->beta,  sizeof(float), op->units, fp);
+    fread(op->gamma, sizeof(float), op->channels, fp);
+    fread(op->beta,  sizeof(float), op->channels, fp);
 }

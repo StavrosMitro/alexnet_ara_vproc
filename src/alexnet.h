@@ -86,7 +86,7 @@
 // #define OUT_LAYER   1000 FOR IMAGENET
 #define OUT_LAYER   10 // FOR TINY IMAGENET
 
-#define DROPOUT_PROB  0.4
+#define DROPOUT_PROB  0.15
 
 
 typedef struct network {
