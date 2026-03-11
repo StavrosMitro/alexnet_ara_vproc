@@ -100,62 +100,57 @@ void batch_norm_op_forward(batch_norm_op *op)
 
 void batch_norm_op_backward(batch_norm_op *op)
 {
-    int units = op->units;
     int channels = op->channels;
     int spatial_size = op->spatial_size;
+    int total_elements = op->batchsize * channels * spatial_size;
 
-    float *x_norm_avg = (float *)calloc(units, sizeof(float));
-    for (int c = 0; c < op->channels; c++) {
+    // calculate delta_gamma: d_gamma[c] = (1/B) * sum_{n,s} x_norm_{n,c,s} * d_output_{n,c,s}
+    for (int c = 0; c < channels; c++)
         op->d_gamma[c] = 0.0f;
-    }
-    
-    
-    // calculate delta_gamma
 
     register int offset = 0;
-
     for (int n = 0; n < op->batchsize; n++) {
-        for (int c = 0; c < op->channels; c++) {
-            for (int s = 0; s < op->spatial_size; s++) {
+        for (int c = 0; c < channels; c++) {
+            for (int s = 0; s < spatial_size; s++) {
                 op->d_gamma[c] += op->x_norm[offset] * op->d_output[offset];
                 offset++;
             }
         }
     }
+    for (int c = 0; c < channels; c++)
+        op->d_gamma[c] /= op->batchsize;
 
-
-    for (int i = 0; i < units; i++)
-        op->d_gamma[i] /= spatial_size * channels;
-
-    // calculate delta_beta
+    // calculate delta_beta: d_beta[c] = (1/B) * sum_{n,s} d_output_{n,c,s}
     offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
-        for (int c = 0; c < op->channels; c++) {
-            for (int s = 0; s < op->spatial_size; s++) {
+        for (int c = 0; c < channels; c++) {
+            for (int s = 0; s < spatial_size; s++) {
                 op->d_beta[c] += op->d_output[offset++];
             }
         }
     }
-    int total_elements = op->batchsize * op->channels * op->spatial_size;
+    for (int c = 0; c < channels; c++)
+        op->d_beta[c] /= op->batchsize;
+
+    // calculate d_input (per-sample)
     float *dxnorm = (float*)malloc(total_elements * sizeof(float));
-    float *S1 = (float*)calloc(op->channels, sizeof(float));
-    float *S2 = (float*)calloc(op->channels, sizeof(float));
+    float *S1 = (float*)calloc(channels, sizeof(float));
+    float *S2 = (float*)calloc(channels, sizeof(float));
 
     offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
-        for (int c = 0; c < op->channels; c++) {
-            for (int s = 0; s < op->spatial_size; s++) {
+        for (int c = 0; c < channels; c++) {
+            for (int s = 0; s < spatial_size; s++) {
                 dxnorm[offset] = op->d_output[offset] * op->gamma[c];
                 offset++;
             }
         }
     }
 
-
     offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
-        for (int c = 0; c < op->channels; c++) {
-            for (int s = 0; s < op->spatial_size; s++) {
+        for (int c = 0; c < channels; c++) {
+            for (int s = 0; s < spatial_size; s++) {
                 float dxn = dxnorm[offset];
                 float xn = op->x_norm[offset];
                 S1[c] += dxn;
@@ -165,29 +160,26 @@ void batch_norm_op_backward(batch_norm_op *op)
         }
     }
 
-    float *dx = (float*)malloc(total_elements * sizeof(float));
-    float M = (float)(op->batchsize * op->spatial_size);
+    float M = (float)(op->batchsize * spatial_size);
     offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
-        for (int c = 0; c < op->channels; c++) {
+        for (int c = 0; c < channels; c++) {
             float inv_std = 1.0f / sqrtf(op->var[c] + EPSILON);
             float s1_c = S1[c];
             float s2_c = S2[c];
-            for (int s = 0; s < op->spatial_size; s++) {
+            for (int s = 0; s < spatial_size; s++) {
                 float dxn = dxnorm[offset];
                 float xn = op->x_norm[offset];
                 float term = (s1_c + xn * s2_c) / M;
-                dx[offset] = inv_std * (dxn - term);
+                op->d_input[offset] = inv_std * (dxn - term);
                 offset++;
             }
         }
     }
 
-
     free(dxnorm);
     free(S1);
     free(S2);
-    free(x_norm_avg);
     free(op->var);
     free(op->x_norm);
     free(op->avg);

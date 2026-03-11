@@ -29,7 +29,7 @@ static void cross_entropy_loss(float *delta_preds, const float *preds, const int
      *      preds       [BATCH_SIZE, units]
      *      labels      [BATCH_SIZE]
      * Output:
-     *      delta_preds [units]
+     *      delta_preds [BATCH_SIZE, units]  (per-sample gradients)
      * */
     float ce_loss = 0;
     for (int p = 0; p < BATCH_SIZE; p++)
@@ -48,17 +48,14 @@ static void cross_entropy_loss(float *delta_preds, const float *preds, const int
         for (int i = 0; i < units; i++)
         {
             if (labels[p] == i) {
-                delta_preds[i] += exp(preds[i+p*units] - max_val) / esum - 1;
+                delta_preds[p * units + i] = exp(preds[i+p*units] - max_val) / esum - 1;
             }else {
-                delta_preds[i] += exp(preds[i+p*units] - max_val) / esum;
+                delta_preds[p * units + i] = exp(preds[i+p*units] - max_val) / esum;
             } 
         }
     }
     ce_loss /= BATCH_SIZE;
     printf("cross entropy loss on batch data is %f \n", ce_loss);
-    //return; 
-    for (int i = 0; i < units; i++)
-        delta_preds[i] /= BATCH_SIZE;
 }
 
 
@@ -80,16 +77,16 @@ static float v_fc1_bias[FC6_LAYER];
 static float v_fc2_bias[FC7_LAYER];
 static float v_fc3_bias[OUT_LAYER];
 
-static float v_bn1_gamma[C1_CHANNELS*FEATURE1_L*FEATURE1_L];
-static float v_bn2_gamma[C2_CHANNELS*FEATURE2_L*FEATURE2_L];
-static float v_bn3_gamma[C3_CHANNELS*FEATURE3_L*FEATURE3_L];
-static float v_bn4_gamma[C4_CHANNELS*FEATURE4_L*FEATURE4_L];
-static float v_bn5_gamma[C5_CHANNELS*FEATURE5_L*FEATURE5_L];
-static float v_bn1_beta[C1_CHANNELS*FEATURE1_L*FEATURE1_L];
-static float v_bn2_beta[C2_CHANNELS*FEATURE2_L*FEATURE2_L];
-static float v_bn3_beta[C3_CHANNELS*FEATURE3_L*FEATURE3_L];
-static float v_bn4_beta[C4_CHANNELS*FEATURE4_L*FEATURE4_L];
-static float v_bn5_beta[C5_CHANNELS*FEATURE5_L*FEATURE5_L];
+static float v_bn1_gamma[C1_CHANNELS];
+static float v_bn2_gamma[C2_CHANNELS];
+static float v_bn3_gamma[C3_CHANNELS];
+static float v_bn4_gamma[C4_CHANNELS];
+static float v_bn5_gamma[C5_CHANNELS];
+static float v_bn1_beta[C1_CHANNELS];
+static float v_bn2_beta[C2_CHANNELS];
+static float v_bn3_beta[C3_CHANNELS];
+static float v_bn4_beta[C4_CHANNELS];
+static float v_bn5_beta[C5_CHANNELS];
 
 
 static inline void CLIP(float *x, float down, float up)
@@ -156,16 +153,16 @@ static void gradient_descent_d(void *argv)
     momentum_sgd(net->fc2.bias,     v_fc2_bias,     net->fc2.d_bias,   FC7_LAYER);
     momentum_sgd(net->fc3.bias,     v_fc3_bias,     net->fc3.d_bias,   OUT_LAYER);
 
-    momentum_sgd(net->bn1.gamma, v_bn1_gamma, net->bn1.d_gamma, C1_CHANNELS*FEATURE1_L*FEATURE1_L);
-    momentum_sgd(net->bn2.gamma, v_bn2_gamma, net->bn2.d_gamma, C2_CHANNELS*FEATURE2_L*FEATURE2_L);
-    momentum_sgd(net->bn3.gamma, v_bn3_gamma, net->bn3.d_gamma, C3_CHANNELS*FEATURE3_L*FEATURE3_L);
-    momentum_sgd(net->bn4.gamma, v_bn4_gamma, net->bn4.d_gamma, C4_CHANNELS*FEATURE4_L*FEATURE4_L);
-    momentum_sgd(net->bn5.gamma, v_bn5_gamma, net->bn5.d_gamma, C5_CHANNELS*FEATURE5_L*FEATURE5_L);
-    momentum_sgd(net->bn1.beta,  v_bn1_beta,  net->bn1.d_beta,  C1_CHANNELS*FEATURE1_L*FEATURE1_L);
-    momentum_sgd(net->bn2.beta,  v_bn2_beta,  net->bn2.d_beta,  C2_CHANNELS*FEATURE2_L*FEATURE2_L);
-    momentum_sgd(net->bn3.beta,  v_bn3_beta,  net->bn3.d_beta,  C3_CHANNELS*FEATURE3_L*FEATURE3_L);
-    momentum_sgd(net->bn4.beta,  v_bn4_beta,  net->bn4.d_beta,  C4_CHANNELS*FEATURE4_L*FEATURE4_L);
-    momentum_sgd(net->bn5.beta,  v_bn5_beta,  net->bn5.d_beta,  C5_CHANNELS*FEATURE5_L*FEATURE5_L);
+    momentum_sgd(net->bn1.gamma, v_bn1_gamma, net->bn1.d_gamma, C1_CHANNELS);
+    momentum_sgd(net->bn2.gamma, v_bn2_gamma, net->bn2.d_gamma, C2_CHANNELS);
+    momentum_sgd(net->bn3.gamma, v_bn3_gamma, net->bn3.d_gamma, C3_CHANNELS);
+    momentum_sgd(net->bn4.gamma, v_bn4_gamma, net->bn4.d_gamma, C4_CHANNELS);
+    momentum_sgd(net->bn5.gamma, v_bn5_gamma, net->bn5.d_gamma, C5_CHANNELS);
+    momentum_sgd(net->bn1.beta,  v_bn1_beta,  net->bn1.d_beta,  C1_CHANNELS);
+    momentum_sgd(net->bn2.beta,  v_bn2_beta,  net->bn2.d_beta,  C2_CHANNELS);
+    momentum_sgd(net->bn3.beta,  v_bn3_beta,  net->bn3.d_beta,  C3_CHANNELS);
+    momentum_sgd(net->bn4.beta,  v_bn4_beta,  net->bn4.d_beta,  C4_CHANNELS);
+    momentum_sgd(net->bn5.beta,  v_bn5_beta,  net->bn5.d_beta,  C5_CHANNELS);
 }
 
 static void gradient_descent(alexnet *net)
@@ -230,13 +227,13 @@ void backward_alexnet(alexnet *net, int *batch_Y)
      * */
     calloc_alexnet_d_params(net);
 
-    net->fc3.d_output = (float *)calloc(net->fc3.out_units, sizeof(float));
+    net->fc3.d_output = (float *)calloc(net->batchsize * net->fc3.out_units, sizeof(float));
     cross_entropy_loss(net->fc3.d_output, net->output, batch_Y, OUT_LAYER, net->fc3.batchsize);
 
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->fc3.d_input = (float *)calloc(net->fc3.in_units, sizeof(float));
+    net->fc3.d_input = (float *)calloc(net->batchsize * net->fc3.in_units, sizeof(float));
     fc_op_backward(&(net->fc3));
     free(net->fc3.d_output);
     free(net->fc3.output);
@@ -247,7 +244,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->fc3)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu7.d_input = (float *)calloc(net->relu7.units, sizeof(float));
+    net->relu7.d_input = (float *)calloc(net->batchsize * net->relu7.units, sizeof(float));
     net->relu7.d_output = net->fc3.d_input;
     relu_op_backward(&(net->relu7));
     free(net->relu7.d_output);
@@ -256,7 +253,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->fc2.d_input = (float *)calloc(net->fc2.in_units, sizeof(float));
+    net->fc2.d_input = (float *)calloc(net->batchsize * net->fc2.in_units, sizeof(float));
     net->fc2.d_output = net->relu7.d_input;
     fc_op_backward(&(net->fc2));
     free(net->fc2.d_output);
@@ -268,7 +265,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->fc2)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu6.d_input = (float *)calloc(net->relu6.units, sizeof(float));
+    net->relu6.d_input = (float *)calloc(net->batchsize * net->relu6.units, sizeof(float));
     net->relu6.d_output = net->fc2.d_input;
     relu_op_backward(&(net->relu6));
     free(net->relu6.d_output);
@@ -277,7 +274,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->fc1.d_input = (float *)calloc(net->fc1.in_units, sizeof(float));
+    net->fc1.d_input = (float *)calloc(net->batchsize * net->fc1.in_units, sizeof(float));
     net->fc1.d_output = net->relu6.d_input;
     fc_op_backward(&(net->fc1));
     free(net->fc1.d_output);
@@ -292,7 +289,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->mp5.d_input = (float *)calloc(net->mp5.in_units, sizeof(float));
+    net->mp5.d_input = (float *)calloc(net->batchsize * net->mp5.in_units, sizeof(float));
     net->mp5.d_output = net->fc1.d_input;
     max_pooling_op_backward(&(net->mp5));
     free(net->mp5.d_output);
@@ -304,7 +301,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->mp5)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu5.d_input = (float *)calloc(net->relu5.units, sizeof(float));
+    net->relu5.d_input = (float *)calloc(net->batchsize * net->relu5.units, sizeof(float));
     net->relu5.d_output = net->mp5.d_input;
     relu_op_backward(&(net->relu5));
     free(net->relu5.d_output);
@@ -313,12 +310,12 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->bn5.d_input = (float *)calloc(net->bn5.units, sizeof(float));
+    net->bn5.d_input = (float *)calloc(net->batchsize * net->bn5.units, sizeof(float));
     net->bn5.d_output = net->relu5.d_input;
     batch_norm_op_backward(&(net->bn5));
     free(net->bn5.d_output);
     free(net->bn5.output);
-    for(int i=0; i< net->bn5.units; i++)
+    for(int i=0; i< net->batchsize * net->bn5.units; i++)
     {
         if(net->bn5.d_input[i] > 4)
         {
@@ -338,7 +335,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->conv5.d_input = (float *)calloc(net->conv5.in_units, sizeof(float));
+    net->conv5.d_input = (float *)calloc(net->batchsize * net->conv5.in_units, sizeof(float));
     net->conv5.d_output = net->bn5.d_input;
     conv_op_backward(&(net->conv5));
     free(net->conv5.d_output);
@@ -350,7 +347,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->conv5)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu4.d_input = (float *)calloc(net->relu4.units, sizeof(float));
+    net->relu4.d_input = (float *)calloc(net->batchsize * net->relu4.units, sizeof(float));
     net->relu4.d_output = net->conv5.d_input;
     relu_op_backward(&(net->relu4));
     free(net->relu4.d_output);
@@ -359,7 +356,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->bn4.d_input = (float *)calloc(net->bn4.units, sizeof(float));
+    net->bn4.d_input = (float *)calloc(net->batchsize * net->bn4.units, sizeof(float));
     net->bn4.d_output = net->relu4.d_input;
     batch_norm_op_backward(&(net->bn4));
     free(net->bn4.d_output);
@@ -371,7 +368,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->bn4)) duration: %.4fs \n", duration);
 #endif
 
-    for(int i=0; i< net->bn4.units; i++)
+    for(int i=0; i< net->batchsize * net->bn4.units; i++)
     {
         if(net->bn4.d_input[i] > 4)
         {
@@ -384,7 +381,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->conv4.d_input = (float *)calloc(net->conv4.in_units, sizeof(float));
+    net->conv4.d_input = (float *)calloc(net->batchsize * net->conv4.in_units, sizeof(float));
     net->conv4.d_output = net->bn4.d_input;
     conv_op_backward(&(net->conv4));
     free(net->conv4.d_output);
@@ -396,7 +393,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->conv4)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu3.d_input = (float *)calloc(net->relu3.units, sizeof(float));
+    net->relu3.d_input = (float *)calloc(net->batchsize * net->relu3.units, sizeof(float));
     net->relu3.d_output = net->conv4.d_input;
     relu_op_backward(&(net->relu3));
     free(net->relu3.d_output);
@@ -405,7 +402,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->bn3.d_input = (float *)calloc(net->bn3.units, sizeof(float));
+    net->bn3.d_input = (float *)calloc(net->batchsize * net->bn3.units, sizeof(float));
     net->bn3.d_output = net->relu3.d_input;
     batch_norm_op_backward(&(net->bn3));
     free(net->bn3.d_output);
@@ -417,7 +414,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->bn3)) duration: %.4fs \n", duration);
 #endif
 
-    for(int i=0; i< net->bn3.units; i++)
+    for(int i=0; i< net->batchsize * net->bn3.units; i++)
     {
         if(net->bn3.d_input[i] > 4)
         {
@@ -429,7 +426,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->conv3.d_input = (float *)calloc(net->conv3.in_units, sizeof(float));
+    net->conv3.d_input = (float *)calloc(net->batchsize * net->conv3.in_units, sizeof(float));
     net->conv3.d_output = net->bn3.d_input;
     conv_op_backward(&(net->conv3));
     free(net->conv3.d_output);
@@ -441,7 +438,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->conv3)) duration: %.4fs \n", duration);
 #endif
 
-    for(int i=0; i< net->conv3.in_units; i++)
+    for(int i=0; i< net->batchsize * net->conv3.in_units; i++)
     {
         if(net->conv3.d_input[i] > 4)
         {
@@ -454,7 +451,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->mp2.d_input = (float *)calloc(net->mp2.in_units, sizeof(float));
+    net->mp2.d_input = (float *)calloc(net->batchsize * net->mp2.in_units, sizeof(float));
     net->mp2.d_output = net->conv3.d_input;
     max_pooling_op_backward(&(net->mp2));
     free(net->mp2.d_output);
@@ -466,7 +463,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->mp2)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu2.d_input = (float *)calloc(net->relu2.units, sizeof(float));
+    net->relu2.d_input = (float *)calloc(net->batchsize * net->relu2.units, sizeof(float));
     net->relu2.d_output = net->mp2.d_input;
     relu_op_backward(&(net->relu2));
     free(net->relu2.d_output);
@@ -475,7 +472,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->bn2.d_input = (float *)calloc(net->bn2.units, sizeof(float));
+    net->bn2.d_input = (float *)calloc(net->batchsize * net->bn2.units, sizeof(float));
     net->bn2.d_output = net->relu2.d_input;
     batch_norm_op_backward(&(net->bn2));
     free(net->bn2.d_output);
@@ -487,7 +484,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->bn2)) duration: %.4fs \n", duration);
 #endif
 
-    for(int i=0; i< net->bn2.units; i++)
+    for(int i=0; i< net->batchsize * net->bn2.units; i++)
     {
         if(net->bn2.d_input[i] > 4)
         {
@@ -500,7 +497,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->conv2.d_input = (float *)calloc(net->conv2.in_units, sizeof(float));
+    net->conv2.d_input = (float *)calloc(net->batchsize * net->conv2.in_units, sizeof(float));
     net->conv2.d_output = net->bn2.d_input;
     conv_op_backward(&(net->conv2));
     free(net->conv2.d_output);
@@ -515,7 +512,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->mp1.d_input = (float *)calloc(net->mp1.in_units, sizeof(float));
+    net->mp1.d_input = (float *)calloc(net->batchsize * net->mp1.in_units, sizeof(float));
     net->mp1.d_output = net->conv2.d_input;
     max_pooling_op_backward(&(net->mp1));
     free(net->mp1.d_output);
@@ -527,7 +524,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->mp1)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu1.d_input = (float *)calloc(net->relu1.units, sizeof(float));
+    net->relu1.d_input = (float *)calloc(net->batchsize * net->relu1.units, sizeof(float));
     net->relu1.d_output = net->mp1.d_input;
     relu_op_backward(&(net->relu1));
     free(net->relu1.d_output);
@@ -536,7 +533,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->bn1.d_input = (float *)calloc(net->bn1.units, sizeof(float));
+    net->bn1.d_input = (float *)calloc(net->batchsize * net->bn1.units, sizeof(float));
     net->bn1.d_output = net->relu1.d_input;
     batch_norm_op_backward(&(net->bn1));
     free(net->bn1.d_output);
@@ -548,7 +545,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->bn1)) duration: %.4fs \n", duration);
 #endif
 
-    for(int i=0; i< net->bn1.units; i++)
+    for(int i=0; i< net->batchsize * net->bn1.units; i++)
     {
         if(net->bn1.d_input[i] > 4)
         {
@@ -561,7 +558,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
-    net->conv1.d_input = (float *)calloc(net->conv1.in_units, sizeof(float));
+    net->conv1.d_input = (float *)calloc(net->batchsize * net->conv1.in_units, sizeof(float));
     net->conv1.d_output = net->bn1.d_input;
     conv_op_backward(&(net->conv1));
     free(net->conv1.d_output);
@@ -640,10 +637,10 @@ void alexnet_train(alexnet *net, int epochs)
              *      X   [n,c,h,w]
              *      Y   [n]
              * */
-        get_same_batch(net->batchsize, net->input, batch_Y, 
-                        net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
-        // get_next_batch(net->batchsize, net->input, batch_Y, 
+        // get_same_batch(net->batchsize, net->input, batch_Y, 
         //                 net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
+        get_next_batch(net->batchsize, net->input, batch_Y, 
+                        net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
         // printf("finished batch\n");        
         clock_gettime(CLOCK_MONOTONIC, &start);
         forward_alexnet(net);
