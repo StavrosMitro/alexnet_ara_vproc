@@ -87,19 +87,15 @@ with open(output_file, 'w') as f:
             f.write(f'const float {layer["name"]}_bias[{num_b}] = {{ {", ".join([f"{b:.9g}f" for b in b_data])} }};\n\n')
             
         elif layer["type"] == "bn":
-            # Assuming save_batchnorm_weights writes gamma, beta, mean, and variance
-            # Change this if your C code saves them differently!
+            # save_batchnorm_weights in C writes only gamma and beta (2 arrays).
+            # avg and var are computed on-the-fly during forward pass, not persisted.
             units = layer["units"]
             
             gamma_data = all_data[current_index : current_index + units]; current_index += units
             beta_data  = all_data[current_index : current_index + units]; current_index += units
-            mean_data  = all_data[current_index : current_index + units]; current_index += units
-            var_data   = all_data[current_index : current_index + units]; current_index += units
             
             f.write(f'const float {layer["name"]}_gamma[{units}] = {{ {", ".join([f"{v:.9g}f" for v in gamma_data])} }};\n')
-            f.write(f'const float {layer["name"]}_beta[{units}] = {{ {", ".join([f"{v:.9g}f" for v in beta_data])} }};\n')
-            f.write(f'const float {layer["name"]}_mean[{units}] = {{ {", ".join([f"{v:.9g}f" for v in mean_data])} }};\n')
-            f.write(f'const float {layer["name"]}_var[{units}] = {{ {", ".join([f"{v:.9g}f" for v in var_data])} }};\n\n')
+            f.write(f'const float {layer["name"]}_beta[{units}] = {{ {", ".join([f"{v:.9g}f" for v in beta_data])} }};\n\n')
 
     f.write('#else // TRAINING MODE\n\n')
     
@@ -114,10 +110,9 @@ with open(output_file, 'w') as f:
             f.write(f'float {layer["name"]}_weights[{num_w}];\n')
             f.write(f'float {layer["name"]}_bias[{layer["out"]}];\n')
         elif layer["type"] == "bn":
+            # Only gamma and beta are trainable/saved; avg and var are runtime buffers.
             f.write(f'float {layer["name"]}_gamma[{layer["units"]}];\n')
             f.write(f'float {layer["name"]}_beta[{layer["units"]}];\n')
-            f.write(f'float {layer["name"]}_mean[{layer["units"]}];\n')
-            f.write(f'float {layer["name"]}_var[{layer["units"]}];\n')
             
     f.write('\n#endif\n')
 
@@ -127,4 +122,4 @@ if current_index != len(all_data):
     print(f"\n[!] WARNING: Mismatch detected.")
     print(f"    Expected to read {current_index} floats based on dimensions.")
     print(f"    File actually contains {len(all_data)} floats.")
-    print("    Check your save_batchnorm_weights C function to ensure it saves exactly 4 arrays (gamma, beta, mean, var) per BN layer.")
+    print("    Check your save_batchnorm_weights C function to ensure it saves exactly 2 arrays (gamma, beta) per BN layer.")
