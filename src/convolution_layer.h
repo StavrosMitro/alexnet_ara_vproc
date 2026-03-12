@@ -39,4 +39,4 @@ inline void calloc_conv_dweights(conv_op *op);
 inline void free_conv_dweights(conv_op *op);
 
 inline void load_conv_weights(conv_op *op, float *w_array, float *b_array);
-inline void save_conv_weights(conv_op *op );
+inline void save_conv_weights(conv_op *op);
