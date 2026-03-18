@@ -3,7 +3,7 @@
 // Description: interface of full connected layer
 // Author:      Haris Wang
 //
-#include <stdlib.h>
+// #include <stdlib.h>
 
 typedef struct fc_op {
     float *input;   float *d_input;

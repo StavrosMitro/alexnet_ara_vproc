@@ -5,8 +5,8 @@
 
 
 #include <stdlib.h>
-#include <stdio.h>
 #include <math.h>
+#include <string.h>
 #include "batchnorm_layer.h"
 
 
@@ -37,8 +37,8 @@ void batch_norm_op_forward(batch_norm_op *op)
     register float *input  = op->input;
     register float *output = op->output;
 
-    op->avg    = (float *)calloc(op->units, sizeof(float));
-    op->var    = (float *)calloc(op->units, sizeof(float));
+    op->avg    = (float *)calloc(op->channels, sizeof(float));
+    op->var    = (float *)calloc(op->channels, sizeof(float));
     op->x_norm = (float *)malloc(op->batchsize * (op->units) * sizeof(float));
 
     register int i, p, c;
@@ -103,10 +103,13 @@ void batch_norm_op_backward(batch_norm_op *op)
     int channels = op->channels;
     int spatial_size = op->spatial_size;
     int total_elements = op->batchsize * channels * spatial_size;
+    float M = (float)(op->batchsize * spatial_size);
 
     // calculate delta_gamma: d_gamma[c] = (1/B) * sum_{n,s} x_norm_{n,c,s} * d_output_{n,c,s}
-    for (int c = 0; c < channels; c++)
+    for (int c = 0; c < channels; c++) {
         op->d_gamma[c] = 0.0f;
+        op->d_beta[c] = 0.0f;
+    }
 
     register int offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
@@ -118,7 +121,7 @@ void batch_norm_op_backward(batch_norm_op *op)
         }
     }
     for (int c = 0; c < channels; c++)
-        op->d_gamma[c] /= op->batchsize;
+        op->d_gamma[c] /= M;
 
     // calculate delta_beta: d_beta[c] = (1/B) * sum_{n,s} d_output_{n,c,s}
     offset = 0;
@@ -130,7 +133,7 @@ void batch_norm_op_backward(batch_norm_op *op)
         }
     }
     for (int c = 0; c < channels; c++)
-        op->d_beta[c] /= op->batchsize;
+        op->d_beta[c] /= M;
 
     // calculate d_input (per-sample)
     float *dxnorm = (float*)malloc(total_elements * sizeof(float));
@@ -160,7 +163,6 @@ void batch_norm_op_backward(batch_norm_op *op)
         }
     }
 
-    float M = (float)(op->batchsize * spatial_size);
     offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
         for (int c = 0; c < channels; c++) {
@@ -210,14 +212,13 @@ void free_batchnorm_dweights(batch_norm_op *op)
     free(op->d_beta);
 }
 
-void save_batchnorm_weights(batch_norm_op *op, FILE *fp)
+void save_batchnorm_weights(batch_norm_op *op)
 {
-    fwrite(op->gamma, sizeof(float), op->channels, fp);
-    fwrite(op->beta,  sizeof(float), op->channels, fp);
+    (void)op;
 }
 
-void load_batchnorm_weights(batch_norm_op *op, FILE *fp)
+void load_batchnorm_weights(batch_norm_op *op, const float *gamma_array, const float *beta_array)
 {
-    fread(op->gamma, sizeof(float), op->channels, fp);
-    fread(op->beta,  sizeof(float), op->channels, fp);
+    memcpy(op->gamma, gamma_array, op->channels * sizeof(float));
+    memcpy(op->beta,  beta_array,  op->channels * sizeof(float));
 }

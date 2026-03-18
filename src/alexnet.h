@@ -156,5 +156,5 @@ void backward_alexnet(alexnet *net, int *batch_Y);
 
 void alexnet_train(alexnet *net, int epochs);
 void alexnet_test(alexnet *net);
-void alexnet_inference(alexnet *net, char *filename);
+void alexnet_inference(alexnet *net, const unsigned char *img_bytes);
 void compute_batch_metrics(const int *preds, const int *labels, int batchsize);

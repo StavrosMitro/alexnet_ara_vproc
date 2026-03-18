@@ -90,7 +90,7 @@ void matrix_multiply(const float *a, const float *b, float *c, const int M, cons
     }
 }
 
-matrix_transpose(float *x, int m, int n)
+void matrix_transpose(float *x, int m, int n)
 {
     /** matrix transpose
      * 

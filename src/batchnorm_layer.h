@@ -33,5 +33,5 @@ void free_batchnorm_weights(batch_norm_op *op);
 void calloc_batchnorm_dweights(batch_norm_op *op);
 void free_batchnorm_dweights(batch_norm_op *op);
 
-void load_batchnorm_weights(batch_norm_op *op, FILE *fp);
-void save_batchnorm_weights(batch_norm_op *op, FILE *fp);
+void load_batchnorm_weights(batch_norm_op *op, const float *gamma_array, const float *beta_array);
+void save_batchnorm_weights(batch_norm_op *op);

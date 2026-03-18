@@ -3,7 +3,7 @@
 // Description: interface of max pooling layer
 // Author:      Haris Wang
 //
-#include <stdlib.h>
+// #include <stdlib.h>
 
 
 typedef struct max_pooling_op {

@@ -5,11 +5,14 @@
 //
 #include <stdlib.h>
 #include <math.h>
-#include <time.h>
 #include <assert.h>
 #include "alexnet.h"
 #include "weights.h"
+#include "image_inference.h"
+#include "cifar10_dataset.h"
 
+void __libc_init_array(void) {}
+void __libc_fini_array(void) {}
 
 void metrics(float *ret, int *preds, int *labels, 
                 int classes, int totNum, int type)
@@ -144,35 +147,29 @@ int argmax(float *arr, int n)
 }
 
 
-static struct timespec start, finish; 
-static float duration;
 void forward_alexnet(alexnet *net)
 {
     net->conv1.input = net->input;
 
     //printf(">>>>>>>>>>>>>>>>>>conv1>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     printf("%d\n", net->batchsize);
     net->conv1.output = (float *)calloc(net->batchsize * net->conv1.out_units, sizeof(float));
     conv_op_forward(&(net->conv1));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->conv1)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     printf("%d\n", net->batchsize);
     net->bn1.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn1.units);
     net->bn1.input = net->conv1.output;
     batch_norm_op_forward(&(net->bn1));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->bn1)) duration: %.4fs \n", duration);
@@ -188,26 +185,22 @@ void forward_alexnet(alexnet *net)
 
     //printf(">>>>>>>>>>>>>>>>>>conv2>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv2.output = (float *)calloc(net->batchsize * net->conv2.out_units, sizeof(float));
     net->conv2.input = net->mp1.output;
     conv_op_forward(&(net->conv2));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->conv2)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn2.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn2.units);
     net->bn2.input = net->conv2.output;
     batch_norm_op_forward(&(net->bn2));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->bn2)) duration: %.4fs \n", duration);
@@ -222,27 +215,23 @@ void forward_alexnet(alexnet *net)
     max_pooling_op_forward(&(net->mp2));
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     //printf(">>>>>>>>>>>>>>>>>>conv3>>>>>>>>>>>>>>>>>>>>>>>>> \n");
     net->conv3.output = (float *)calloc(net->batchsize * net->conv3.out_units, sizeof(float));
     net->conv3.input = net->mp2.output;
     conv_op_forward(&(net->conv3));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->conv3)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn3.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn3.units);
     net->bn3.input = net->conv3.output;
     batch_norm_op_forward(&(net->bn3));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->bn3)); duration: %.4fs \n", duration);
@@ -254,26 +243,22 @@ void forward_alexnet(alexnet *net)
 
     //printf(">>>>>>>>>>>>>>>>>>conv4>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv4.output = (float *)calloc(net->batchsize * net->conv4.out_units, sizeof(float));
     net->conv4.input = net->relu3.output;
     conv_op_forward(&(net->conv4));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->conv4)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn4.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn4.units);
     net->bn4.input = net->conv4.output;
     batch_norm_op_forward(&(net->bn4));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->bn4)) duration: %.4fs \n", duration);
@@ -285,26 +270,22 @@ void forward_alexnet(alexnet *net)
 
     //printf(">>>>>>>>>>>>>>>>>>conv5>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv5.output = (float *)calloc(net->batchsize * net->conv5.out_units, sizeof(float));
     net->conv5.input = net->relu4.output;
     conv_op_forward(&(net->conv5));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->conv5)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn5.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn5.units);
     net->bn5.input = net->conv5.output;
     batch_norm_op_forward(&(net->bn5));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->bn5)) duration: %.4fs \n", duration);
@@ -322,13 +303,11 @@ void forward_alexnet(alexnet *net)
     dropout(net->mp5.output, DROPOUT_PROB, net->mp5.batchsize * net->mp5.out_units);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc1.output = (float *)calloc(net->batchsize * net->fc1.out_units, sizeof(float));
     net->fc1.input = net->mp5.output;
     fc_op_forward(&(net->fc1));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->fc1)) duration: %.4fs \n", duration);
@@ -341,13 +320,11 @@ void forward_alexnet(alexnet *net)
     dropout(net->relu6.output, DROPOUT_PROB, net->relu6.batchsize * net->relu6.units);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc2.output = (float *)calloc(net->batchsize * net->fc2.out_units, sizeof(float));
     net->fc2.input = net->relu6.output;
     fc_op_forward(&(net->fc2));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->fc2)) duration: %.4fs \n", duration);
@@ -367,13 +344,11 @@ void forward_alexnet(alexnet *net)
     relu_op_forward(&(net->relu7));
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc3.output = (float *)calloc(net->batchsize * net->fc3.out_units, sizeof(float));
     net->fc3.input = net->relu7.output;
     fc_op_forward(&(net->fc3));
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" forward (&(net->fc3) duration: %.4fs \n", duration);
@@ -469,12 +444,6 @@ void free_alexnet(alexnet *net)
     free_batchnorm_weights(&(net->bn3));
     free_batchnorm_weights(&(net->bn4));
     free_batchnorm_weights(&(net->bn5));
-}
-
-static inline float U_Random(void)
-{
-    srand( (unsigned)time( NULL ) );
-    return (float)(rand() % 100) / 100;
 }
 
 static void gauss_initialization(float *p, int n, int in_units, int out_units)
@@ -583,11 +552,11 @@ void load_alexnet(alexnet *net)
     load_fc_weights(&(net->fc3), fc3_weights, fc3_bias);
 
     // Batch Normalization
-    load_batchnorm_weights(&(net->bn1), bn1_gamma, bn1_beta, bn1_mean, bn1_var);
-    load_batchnorm_weights(&(net->bn2), bn2_gamma, bn2_beta, bn2_mean, bn2_var);
-    load_batchnorm_weights(&(net->bn3), bn3_gamma, bn3_beta, bn3_mean, bn3_var);
-    load_batchnorm_weights(&(net->bn4), bn4_gamma, bn4_beta, bn4_mean, bn4_var);
-    load_batchnorm_weights(&(net->bn5), bn5_gamma, bn5_beta, bn5_mean, bn5_var);
+    load_batchnorm_weights(&(net->bn1), bn1_gamma, bn1_beta);
+    load_batchnorm_weights(&(net->bn2), bn2_gamma, bn2_beta);
+    load_batchnorm_weights(&(net->bn3), bn3_gamma, bn3_beta);
+    load_batchnorm_weights(&(net->bn4), bn4_gamma, bn4_beta);
+    load_batchnorm_weights(&(net->bn5), bn5_gamma, bn5_beta);
 
     printf("Network pointers successfully bound to RAM arrays! \n");
 }
@@ -636,6 +605,8 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv1.out_units = C1_CHANNELS*FEATURE1_L*FEATURE1_L;
 
     net->bn1.units = net->conv1.out_units;
+    net->bn1.channels = C1_CHANNELS;
+    net->bn1.spatial_size = FEATURE1_L * FEATURE1_L;
 
     net->relu1.units = net->bn1.units;
     
@@ -664,6 +635,8 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv2.out_units = C2_CHANNELS*FEATURE2_L*FEATURE2_L;
 
     net->bn2.units = net->conv2.out_units;
+    net->bn2.channels = C2_CHANNELS;
+    net->bn2.spatial_size = FEATURE2_L * FEATURE2_L;
 
     net->relu2.units = net->bn2.units;
 
@@ -690,6 +663,8 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv3.out_units = C3_CHANNELS*FEATURE3_L*FEATURE3_L;
 
     net->bn3.units = net->conv3.out_units;
+    net->bn3.channels = C3_CHANNELS;
+    net->bn3.spatial_size = FEATURE3_L * FEATURE3_L;
 
     net->relu3.units = net->bn3.units;
 
@@ -706,6 +681,8 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv4.out_units = C4_CHANNELS*FEATURE4_L*FEATURE4_L;
 
     net->bn4.units = net->conv4.out_units;
+    net->bn4.channels = C4_CHANNELS;
+    net->bn4.spatial_size = FEATURE4_L * FEATURE4_L;
 
     net->relu4.units = net->bn4.units;
 
@@ -722,6 +699,8 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv5.out_units = C5_CHANNELS*FEATURE5_L*FEATURE5_L;
 
     net->bn5.units = net->conv5.out_units;
+    net->bn5.channels = C5_CHANNELS;
+    net->bn5.spatial_size = FEATURE5_L * FEATURE5_L;
 
     net->relu5.units = net->bn5.units;
 
@@ -751,12 +730,18 @@ void setup_alexnet(alexnet *net, short batchsize)
 
 void alexnet_init_weights(alexnet *net)
 {
-
-    if(net != NULL) // load a pre-trained model
-    {
-        load_alexnet(net);
+    if (net == NULL) {
         return;
     }
+
+    /*
+     * In training builds, embedded arrays may be placeholders; initialize
+     * weights randomly unless embedded loading is explicitly enabled.
+     */
+#if defined(INFERENCE_MODE) || defined(ALEXNET_USE_EMBEDDED_WEIGHTS)
+    load_alexnet(net);
+    return;
+#endif
 
     // initialize weights for this network
     gauss_initialization(net->conv1.weights, C1_CHANNELS*IN_CHANNELS*C1_KERNEL_L*C1_KERNEL_L, net->conv1.in_units, net->conv1.out_units);
@@ -786,26 +771,38 @@ void alexnet_init_weights(alexnet *net)
     for(i=0; i<OUT_LAYER; i++)
         net->fc3.bias[i] = 1;
 
-    for(i=0; i<(net->bn1.units); i++)
+    for(i=0; i<(net->bn1.channels); i++)
         net->bn1.gamma[i] = 1;
-    for(i=0; i<(net->bn2.units); i++)
+    for(i=0; i<(net->bn2.channels); i++)
         net->bn2.gamma[i] = 1;
-    for(i=0; i<(net->bn3.units); i++)
+    for(i=0; i<(net->bn3.channels); i++)
         net->bn3.gamma[i] = 1;
-    for(i=0; i<(net->bn4.units); i++)
+    for(i=0; i<(net->bn4.channels); i++)
         net->bn4.gamma[i] = 1;
-    for(i=0; i<(net->bn5.units); i++)
+    for(i=0; i<(net->bn5.channels); i++)
         net->bn5.gamma[i] = 1;
     
-    memset(net->bn1.beta, 0, sizeof(float)*(net->bn1.units));
-    memset(net->bn2.beta, 0, sizeof(float)*(net->bn2.units));
-    memset(net->bn3.beta, 0, sizeof(float)*(net->bn3.units));
-    memset(net->bn4.beta, 0, sizeof(float)*(net->bn4.units));
-    memset(net->bn5.beta, 0, sizeof(float)*(net->bn5.units));
+    memset(net->bn1.beta, 0, sizeof(float)*(net->bn1.channels));
+    memset(net->bn2.beta, 0, sizeof(float)*(net->bn2.channels));
+    memset(net->bn3.beta, 0, sizeof(float)*(net->bn3.channels));
+    memset(net->bn4.beta, 0, sizeof(float)*(net->bn4.channels));
+    memset(net->bn5.beta, 0, sizeof(float)*(net->bn5.channels));
 }
 
 
-int main(int argc, char* argv[])
+#ifndef ALEXNET_BATCHSIZE
+#define ALEXNET_BATCHSIZE 400
+#endif
+
+#ifndef ALEXNET_EPOCHS
+#define ALEXNET_EPOCHS 1000
+#endif
+
+#ifndef ALEXNET_INFER_IDX
+#define ALEXNET_INFER_IDX -1
+#endif
+
+int main(void)
 {
     /**
      * 
@@ -814,74 +811,37 @@ int main(int argc, char* argv[])
      * */
     static alexnet net;
     
-    if (0 == strcmp(argv[1], "train"))
-    {
-        // 
-        // $./alexnet train -batchsize 4 -epochs 1000 -load_pretrained ./in.weights -save ./out.weights
-        //
-        int     batchsize = 8, 
-                epochs = 1000;
-        short   is_save=0, 
-                is_load=0;
-        char    weights_in_path[256];
-        char    weights_out_path[256]; 
-        for (int i = 2; i < argc-1; i++)
-        {
-            if (0 == strcmp(argv[i], "-batchsize"))
-                sscanf(argv[i+1], "%d", &batchsize);
-            if (0 == strcmp(argv[i], "-epochs"))
-                sscanf(argv[i+1], "%d", &epochs);
-            // if (0 == strcmp(argv[i], "-load_pretrained"))
-            // {
-            //     is_load=1;
-            //     sprintf(weights_in_path, "%s", argv[i+1]);
-            // }
-            // if (0 == strcmp(argv[i], "-save"))
-            // {
-            //     is_save=1;
-            //     sprintf(weights_out_path, "%s", argv[i+1]);
-            // }
+    #if defined(ALEXNET_MODE_TRAIN)
+    printf("batch size: %d \n", ALEXNET_BATCHSIZE);
+    printf("epochs: %d \n", ALEXNET_EPOCHS);
+    printf("net: %p\n", &net);
+    setup_alexnet(&net, ALEXNET_BATCHSIZE);
+    printf("setup finished\n");
+    malloc_alexnet(&net);
+    printf("allocation of net struct\n");
+    alexnet_init_weights(&net);
+    alexnet_train(&net, ALEXNET_EPOCHS);
+    free_alexnet(&net);
+    #elif defined(ALEXNET_MODE_INFERENCE)
+    const unsigned char *infer_bytes = img_data;
+    if (ALEXNET_INFER_IDX >= 0) {
+        if (ALEXNET_INFER_IDX >= cifar10_count) {
+            printf("Error: ALEXNET_INFER_IDX %d out of range [0, %d)\n", ALEXNET_INFER_IDX, cifar10_count);
+            return 1;
         }
-
-        printf("batch size: %d \n", batchsize);
-        printf("epochs: %d \n", epochs);
-        printf("net: %p\n", &net);
-        setup_alexnet(&net, batchsize);
-        printf("setup finished\n");
-        malloc_alexnet(&net);
-        printf("allocation of net struct\n"); 
-        if (is_load) {
-            alexnet_init_weights(&net);
-        }else {
-            alexnet_init_weights(&net);
-        }
-        alexnet_train(&net, epochs);
-        if (is_save)
-            save_alexnet(&net);
-        free_alexnet(&net);
-
-    }else if (0 == strcmp(argv[1], "inference"))
-    {
-        //
-        // $./alexnet inference -input ./data/0001.jpeg -load ./a1.weights
-        //
-        char img_path[256];
-        char weights_path[256];
-        for (int i = 2; i < argc-1; i++)
-        {
-            if (0 == strcmp(argv[i], "-input"))
-                sprintf(img_path, "%s", argv[i+1]);
-            if (0 == strcmp(argv[i], "-load"))
-                sprintf(weights_path, "%s", argv[i+1]);
-        }
-        setup_alexnet(&net, 1);
-        malloc_alexnet(&net);    
-        alexnet_init_weights(&net);
-        printf("alexnet setup fininshed. Waiting for inference...\n");
-        alexnet_inference(&net, img_path);
-        //alexnet_inference(&net, argv[2]);
-        free_alexnet(&net);
-    }else {
-        printf("Error: Unknown argument!!! \n");
+        infer_bytes = cifar10_data + cifar10_offsets[ALEXNET_INFER_IDX];
+        printf("inference sample: CIFAR-10 idx=%d label=%d\n", ALEXNET_INFER_IDX, cifar10_labels[ALEXNET_INFER_IDX]);
     }
+    setup_alexnet(&net, 1);
+    malloc_alexnet(&net);
+    alexnet_init_weights(&net);
+    printf("alexnet setup fininshed. Waiting for inference...\n");
+    alexnet_inference(&net, infer_bytes);
+    free_alexnet(&net);
+    #else
+    printf("Error: define ALEXNET_MODE_TRAIN or ALEXNET_MODE_INFERENCE at compile time.\n");
+    return 1;
+    #endif
+
+    return 0;
 }

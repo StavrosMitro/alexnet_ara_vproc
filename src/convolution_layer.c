@@ -5,10 +5,7 @@
 //
 #include <stdlib.h>
 #include <math.h>
-#include <pthread.h>
 #include <string.h>
-#include <time.h>
-#include <stdio.h>
 #include "convolution_layer.h"
 #include "matrix.h"
 #define MIN(a,b) (((a) < (b)) ? (a) : (b))
@@ -68,7 +65,7 @@ static void img2col(const float *img, float *col, const conv_op *op) //not class
 } //so we destroy data locality in this algorithm in order to have data locality in GEMM
 
 
-static void* pthread_conv_op_forward(void *argv)
+static void conv_op_forward_single(void *argv)
 {
     
     /**
@@ -109,7 +106,7 @@ static void* pthread_conv_op_forward(void *argv)
     }
 
 
-    return NULL;
+    return;
 }
 
 /*
@@ -137,16 +134,12 @@ void conv_op_forward(conv_op *op)
      * */
     op->input_col = (float *)calloc((op->batchsize)*(op->in_channels * op->kernel_size* op->kernel_size)*(op->out_w * op->out_h), sizeof(float));
     conv_args args[op->batchsize+1]; //each image in the batch has its own struct
-    pthread_t tid[op->batchsize+1];
     for (int p = 0; p < op->batchsize; p++)
     {
         args[p].op = op;
         args[p].batch_id = p;
-        pthread_create(&tid[p], NULL, pthread_conv_op_forward, (void *)(&args[p])); //each thread takes a struct on an image
+        conv_op_forward_single((void *)(&args[p])); // sequential over batch images
     } //tosa threads osa kai ta images sto batch
-    
-    for (int p = 0; p < op->batchsize; p++)
-        pthread_join(tid[p], NULL);
 
 }
 
@@ -187,7 +180,7 @@ static void col2img(const float *col, float *img, const conv_op *op)
 }
 
 
-static void* pthread_conv_op_backward(void *argv)
+static void conv_op_backward_range(void *argv)
 {
     /**
      * pthread conv_op_backward
@@ -269,6 +262,7 @@ static void* pthread_conv_op_backward(void *argv)
         free(d_x_col);
         free(weights_T);
     }
+    return;
 }
 
 void conv_op_backward(conv_op *op)
@@ -283,7 +277,7 @@ void conv_op_backward(conv_op *op)
      *      op->d_bias
      *      op->d_input
      * */
-    short tnum = 8; // number of threads
+    short tnum = 8; // number of partitions
     int ikk = op->in_channels * op->kernel_size * op->kernel_size; //pixels of patch/kernel
     if (ikk < tnum) //if threads less than pixels of a kernel/filter
     {
@@ -291,12 +285,10 @@ void conv_op_backward(conv_op *op)
         args.op = op;
         args.st_tunits = 0;
         args.ed_tunits = ikk;
-        pthread_conv_op_backward((void *)(&args));
+        conv_op_backward_range((void *)(&args));
     }else {
         conv_args args[tnum+1];
-        pthread_t tid[tnum+1];
         short internal = ceil(1.0 * ikk / tnum); //workload per thread
-        short actual_threads = 0;
 
         for (int p = 0; p < tnum; p++)
         {
@@ -304,12 +296,8 @@ void conv_op_backward(conv_op *op)
             args[p].st_tunits = p*internal;
             args[p].ed_tunits = MIN(args[p].st_tunits+internal, ikk);
             if (args[p].st_tunits >= ikk) break;
-            actual_threads++; // how many threads created, in order to join them
-            pthread_create(&tid[p], NULL, pthread_conv_op_backward, (void *)(&args[p]));
+            conv_op_backward_range((void *)(&args[p]));
         }
-
-        for (int p = 0; p < actual_threads; p++)
-            pthread_join(tid[p], NULL);
     }
     free(op->input_col);
 
@@ -339,15 +327,15 @@ void free_conv_dweights(conv_op *op)
     free(op->d_bias);
 }
 
-void save_conv_weights(conv_op *op, FILE *fp)
+void save_conv_weights(conv_op *op)
 {
-    fwrite(op->weights, sizeof(float), op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, fp);
-    fwrite(op->bias,    sizeof(float), op->out_channels, fp);
+    (void)op;
 }
 
 
-void load_conv_weights(conv_op *op, FILE *fp)
+void load_conv_weights(conv_op *op, float *w_array, float *b_array)
 {
-    fread(op->weights, sizeof(float), op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, fp);
-    fread(op->bias,    sizeof(float), op->out_channels, fp);
+    memcpy(op->weights, w_array,
+           sizeof(float) * op->out_channels * op->in_channels * op->kernel_size * op->kernel_size);
+    memcpy(op->bias, b_array, sizeof(float) * op->out_channels);
 }

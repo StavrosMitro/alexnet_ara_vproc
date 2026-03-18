@@ -3,17 +3,18 @@
 // Description: Provide functions for data process 
 // Author:      Haris Wang
 //
-#include <stdlib.h>
+// #include <stdlib.h>
 #include <stdio.h>
 #include <assert.h>
-#include <time.h>
+#include <string.h>
 #include "data.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
-#include <sys/types.h>
-#include <dirent.h>
-#include <unistd.h>
 #include "image_inference.h"
+#include "cifar10_dataset.h"
+
+
+static int dataset_cursor = 0;
 
 
 void make_image(image *img, int w, int h, int c)
@@ -136,7 +137,7 @@ void resize_image(image *im, int w, int h)
     free_image(&resized);
 }
 
-image load_image(char *start_img, int W, int H, int channels, int is_h_flip) //we want to pass a pointer to the start of the array of each image.
+image load_image(const unsigned char *start_img, int W, int H, int channels, int is_h_flip) //we want to pass a pointer to the start of the array of each image.
 { //so that 4d array w,h,c,image and we traverse through arrays
 
 
@@ -156,11 +157,15 @@ image load_image(char *start_img, int W, int H, int channels, int is_h_flip) //w
     int w=img_data_w;
     int h=img_data_h;
     int c=img_data_c;
-    unsigned char *data = start_img;
+    const unsigned char *data = start_img;
     if (!data)
     {
         printf("Error! Can't load image %p! \n", start_img);
-        exit(0);
+        image empty;
+        int fallback_c = channels ? channels : img_data_c;
+        make_image(&empty, W, H, fallback_c);
+        memset(empty.data, 0, W * H * fallback_c * sizeof(float));
+        return empty;
     }
     if (channels)
     {
@@ -181,8 +186,6 @@ image load_image(char *start_img, int W, int H, int channels, int is_h_flip) //w
             }
         }
     }
-    free(data);
-
     // printf("inside load image before resizing the image\n");
     if ((h&&w) && (H!=img.h || W!=img.w)) {
         // printf("this image needs resizing\n");
@@ -214,26 +217,35 @@ void get_next_batch(int n, float *X, int *Y,
      *      X   [n,c,h,w]
      *      Y   [n]
      * */
-    // printf("entering get_next_batch\n");
+    (void)CLASSES;
+    if (n <= 0) return;
+
     image img;
-    int label,idx;
-    char imgpath[256];
     int imagesize = w*h*c;
-    for(int i=0; i<n; i++)
+
+    int total = cifar10_count;
+    if (total <= 0) return;
+
+    for (int i = 0; i < n; i++)
     {
-        if (fscanf(fp, "%d %s", &label, imgpath) != 2) { //if it reads something that is not image the rewind
-            rewind(fp);
-            if (fscanf(fp, "%d %s", &label, imgpath) != 2) {
-                fprintf(stderr, "Error: images.list is empty or unreadable\n");
-                break;
-            }
+        int idx = (dataset_cursor + i) % total;
+        unsigned int start = cifar10_offsets[idx];
+        unsigned int end   = cifar10_offsets[idx+1];
+        unsigned int bytes = end - start;
+
+        if ((int)bytes != cifar10_image_bytes) {
+            printf("Warning: sample %d has %u bytes (expected %d). Skipping sample.\n",
+                   idx, bytes, cifar10_image_bytes);
+            continue;
         }
 
-        Y[i] = label;
-        img = load_image(imgpath, w, h, c, 0);
+        Y[i] = cifar10_labels[idx];
+        img = load_image(cifar10_data + start, w, h, c, 0);
         memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
-        free_image(&img);   // free each image after copying its data
+        free_image(&img);
     }
+
+    dataset_cursor = (dataset_cursor + n) % total;
 
 }
 
@@ -254,27 +266,8 @@ void get_same_batch(int n, float *X, int *Y,
      *      X   [n,c,h,w]
      *      Y   [n]
      * */
-    // printf("entering get_next_batch\n");
-    image img;
-    int label,idx;
-    char imgpath[256];
-    int imagesize = w*h*c;
-    rewind(fp);
-    for(int i=0; i<n; i++)
-    {
-        if (fscanf(fp, "%d %s", &label, imgpath) != 2) { //if it reads something that is not image the rewind
-            rewind(fp);
-            if (fscanf(fp, "%d %s", &label, imgpath) != 2) {
-                fprintf(stderr, "Error: images.list is empty or unreadable\n");
-                break;
-            }
-        }
-
-        Y[i] = label;
-        img = load_image(imgpath, w, h, c, 0);
-        memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
-        free_image(&img);   // free each image after copying its data
-    }
+    // In streaming mode, this follows get_next_batch semantics.
+    get_next_batch(n, X, Y, w, h, c, CLASSES);
 
 }
 
@@ -302,19 +295,21 @@ void get_random_batch(int n, float *X, int *Y,
      *      X   [n,c,h,w]
      *      Y   [n]
      * */
-    image img; 
+    image img;
     make_image(&img, w, h, c);
-    char imgpath[256];
-    srand( (unsigned)time( NULL ) );
     for (int i = 0; i < n; i++)
     {
-        //sprintf(imgpath, "C:\\Download\\AlexNet7-test\\imagenet-mini\\train\\%d\\%d.jpeg", label, rand()%15);
-        register int label = rand()%CLASSES;
-        sprintf(imgpath, "./images/%d/%d.jpeg", label, rand()%1000);
-        //printf("image:%s class:%d\n", imgpath, label);
-        img = load_image(imgpath, w, h, c, 0);
+        int idx = rand() % cifar10_count;
+        unsigned int start = cifar10_offsets[idx];
+        img = load_image(cifar10_data + start, w, h, c, 0);
         memcpy(X+i*w*h*c, img.data, w*h*c*sizeof(float));
-        Y[i] = label;
+        Y[i] = cifar10_labels[idx];
     }
     free_image(&img);
+}
+
+
+int get_dataset_count(void)
+{
+    return cifar10_count;
 }

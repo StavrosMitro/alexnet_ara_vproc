@@ -3,11 +3,10 @@
 // Description: Implementation of functions related to training
 // Author:      Haris Wang
 //
-#include <stdlib.h>
+// #include <stdlib.h>
 #include <stdio.h>
-#include <assert.h>
+// #include <assert.h>
 #include <string.h>
-#include <time.h>
 #include "alexnet.h"
 #include "data.h"
 #define MAX(a,b) (((a) > (b)) ? (a) : (b))
@@ -16,9 +15,6 @@
 // #define LEARNING_RATE 0.001
 #define LEARNING_RATE 0.01
 
-
-static struct timespec start, finish; 
-static float duration;
 
 static void cross_entropy_loss(float *delta_preds, const float *preds, const int *labels, int units, int BATCH_SIZE)
 {
@@ -167,15 +163,10 @@ static void gradient_descent_d(void *argv)
 
 static void gradient_descent(alexnet *net)
 {
-    pthread_t tid[4];
-    pthread_create(&tid[0], NULL, gradient_descent_a, (void *)(net));
-    pthread_create(&tid[1], NULL, gradient_descent_b, (void *)(net));
-    pthread_create(&tid[2], NULL, gradient_descent_c, (void *)(net));
-    pthread_create(&tid[3], NULL, gradient_descent_d, (void *)(net));
-    pthread_join(tid[0], NULL);
-    pthread_join(tid[1], NULL);
-    pthread_join(tid[2], NULL);
-    pthread_join(tid[3], NULL);
+    gradient_descent_a((void *)(net));
+    gradient_descent_b((void *)(net));
+    gradient_descent_c((void *)(net));
+    gradient_descent_d((void *)(net));
 }
 
 
@@ -231,14 +222,12 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     cross_entropy_loss(net->fc3.d_output, net->output, batch_Y, OUT_LAYER, net->fc3.batchsize);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc3.d_input = (float *)calloc(net->batchsize * net->fc3.in_units, sizeof(float));
     fc_op_backward(&(net->fc3));
     free(net->fc3.d_output);
     free(net->fc3.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->fc3)) duration: %.4fs \n", duration);
@@ -251,7 +240,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu7.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc2.d_input = (float *)calloc(net->batchsize * net->fc2.in_units, sizeof(float));
     net->fc2.d_output = net->relu7.d_input;
@@ -259,7 +247,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->fc2.d_output);
     free(net->fc2.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->fc2)) duration: %.4fs \n", duration);
@@ -272,7 +259,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu6.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->fc1.d_input = (float *)calloc(net->batchsize * net->fc1.in_units, sizeof(float));
     net->fc1.d_output = net->relu6.d_input;
@@ -280,14 +266,12 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->fc1.d_output);
     free(net->fc1.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->fc1)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->mp5.d_input = (float *)calloc(net->batchsize * net->mp5.in_units, sizeof(float));
     net->mp5.d_output = net->fc1.d_input;
@@ -295,7 +279,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->mp5.d_output);
     free(net->mp5.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->mp5)) duration: %.4fs \n", duration);
@@ -308,7 +291,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu5.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn5.d_input = (float *)calloc(net->batchsize * net->bn5.units, sizeof(float));
     net->bn5.d_output = net->relu5.d_input;
@@ -320,20 +302,17 @@ void backward_alexnet(alexnet *net, int *batch_Y)
         if(net->bn5.d_input[i] > 4)
         {
             printf("!!!!!!!!!!!!!!!!!!!!!!!!!!! bn5  %f\n",net->bn5.d_input[i]);
-            exit(-1);            
             break;
         }
     }
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->bn5)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv5.d_input = (float *)calloc(net->batchsize * net->conv5.in_units, sizeof(float));
     net->conv5.d_output = net->bn5.d_input;
@@ -341,7 +320,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->conv5.d_output);
     free(net->conv5.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv5)) duration: %.4fs \n", duration);
@@ -354,7 +332,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu4.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn4.d_input = (float *)calloc(net->batchsize * net->bn4.units, sizeof(float));
     net->bn4.d_output = net->relu4.d_input;
@@ -362,7 +339,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->bn4.d_output);
     free(net->bn4.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->bn4)) duration: %.4fs \n", duration);
@@ -373,13 +349,11 @@ void backward_alexnet(alexnet *net, int *batch_Y)
         if(net->bn4.d_input[i] > 4)
         {
             printf("!!!!!!!!!!!!!!!!!!!!!!!!!!! bn4  %f\n",net->bn4.d_input[i]);
-            exit(-1);            
             break;
         }
     }
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv4.d_input = (float *)calloc(net->batchsize * net->conv4.in_units, sizeof(float));
     net->conv4.d_output = net->bn4.d_input;
@@ -387,7 +361,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->conv4.d_output);
     free(net->conv4.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv4)) duration: %.4fs \n", duration);
@@ -400,7 +373,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu3.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn3.d_input = (float *)calloc(net->batchsize * net->bn3.units, sizeof(float));
     net->bn3.d_output = net->relu3.d_input;
@@ -408,7 +380,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->bn3.d_output);
     free(net->bn3.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->bn3)) duration: %.4fs \n", duration);
@@ -424,7 +395,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     }
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv3.d_input = (float *)calloc(net->batchsize * net->conv3.in_units, sizeof(float));
     net->conv3.d_output = net->bn3.d_input;
@@ -432,7 +402,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->conv3.d_output);
     free(net->conv3.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv3)) duration: %.4fs \n", duration);
@@ -443,13 +412,11 @@ void backward_alexnet(alexnet *net, int *batch_Y)
         if(net->conv3.d_input[i] > 4)
         {
             printf("!!!!!!!!!!!!!!!!!!!!!!!!!!! conv3  %f\n",net->conv3.d_input[i]);
-            //exit(-1);            
             break;
         }
     }
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->mp2.d_input = (float *)calloc(net->batchsize * net->mp2.in_units, sizeof(float));
     net->mp2.d_output = net->conv3.d_input;
@@ -457,7 +424,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->mp2.d_output);
     free(net->mp2.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->mp2)) duration: %.4fs \n", duration);
@@ -470,7 +436,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu2.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn2.d_input = (float *)calloc(net->batchsize * net->bn2.units, sizeof(float));
     net->bn2.d_output = net->relu2.d_input;
@@ -478,7 +443,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->bn2.d_output);
     free(net->bn2.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->bn2)) duration: %.4fs \n", duration);
@@ -489,13 +453,11 @@ void backward_alexnet(alexnet *net, int *batch_Y)
         if(net->bn2.d_input[i] > 4)
         {
             printf("!!!!!!!!!!!!!!!!!!!!!!!!!!! bn2  %f\n",net->bn2.d_input[i]);
-            //exit(-1);            
             break;
         }
     }
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv2.d_input = (float *)calloc(net->batchsize * net->conv2.in_units, sizeof(float));
     net->conv2.d_output = net->bn2.d_input;
@@ -503,14 +465,12 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->conv2.d_output);
     free(net->conv2.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv2)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->mp1.d_input = (float *)calloc(net->batchsize * net->mp1.in_units, sizeof(float));
     net->mp1.d_output = net->conv2.d_input;
@@ -518,7 +478,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->mp1.d_output);
     free(net->mp1.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->mp1)) duration: %.4fs \n", duration);
@@ -531,7 +490,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->relu1.output);
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->bn1.d_input = (float *)calloc(net->batchsize * net->bn1.units, sizeof(float));
     net->bn1.d_output = net->relu1.d_input;
@@ -539,7 +497,6 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->bn1.d_output);
     free(net->bn1.output);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->bn1)) duration: %.4fs \n", duration);
@@ -550,13 +507,11 @@ void backward_alexnet(alexnet *net, int *batch_Y)
         if(net->bn1.d_input[i] > 4)
         {
             printf("!!!!!!!!!!!!!!!!!!!!!!!!!!! bn1  %f\n",net->bn1.d_input[i]);
-            //exit(-1);            
             break;
         }
     }
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     net->conv1.d_input = (float *)calloc(net->batchsize * net->conv1.in_units, sizeof(float));
     net->conv1.d_output = net->bn1.d_input;
@@ -565,18 +520,15 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     free(net->conv1.output);
     free(net->conv1.d_input);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv1)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &start);
 #endif
     gradient_descent(net);
 #ifdef SHOW_OP_TIME
-    clock_gettime(CLOCK_MONOTONIC, &finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward update_params(net) duration: %.4fs \n", duration);
@@ -591,93 +543,46 @@ void alexnet_train(alexnet *net, int epochs)
 
     net->input   = (float *)malloc(net->batchsize * net->conv1.in_channels * net->conv1.in_w * net->conv1.in_h * sizeof(float));
     int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
-    // int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
-    // int preds[net->fc3.out_units];
     int *preds   = (int   *)malloc(net->batchsize * sizeof(int));
-    FILE *fp = fopen("./images.list", "r");
 
-    // Count total number of images in the list
-    int total_images = 0;
-    {
-        int lbl; char path[512];
-        while (fscanf(fp, "%d %s", &lbl, path) == 2)
-            total_images++;
-        rewind(fp);
-    }
-    int steps_per_epoch = total_images / net->batchsize;
-    if (steps_per_epoch < 1) steps_per_epoch = 1;
-    printf("images.list: %d images, batchsize: %d -> %d steps/epoch\n",
-           total_images, net->batchsize, steps_per_epoch);
+    int dataset_count = get_dataset_count();
+    int steps_per_epoch = dataset_count / net->batchsize;
+    if (dataset_count % net->batchsize) steps_per_epoch++;
+    if (steps_per_epoch <= 0) steps_per_epoch = 1;
 
     printf("\n\n>>>>>>>>>>>>>>>>>>>>>>>>>>> training begin >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n");
-    struct timespec start, finish; float duration;
     for (int e = 0; e < epochs; e++)
     {
-        rewind(fp);   // reset to start of list each epoch to do a full pass
-
         printf("============================= epoch %d / %d =============================\n", e+1, epochs);
         for (int b = 0; b < steps_per_epoch; b++)
         {
+            printf("-----------------------------step %d / %d---------------------------------\n", b+1, steps_per_epoch);
 
-        printf("-----------------------------%d (batch %d/%d)---------------------------------\n", e+1, b+1, steps_per_epoch);
-        //
-        // >>>>>load data<<<<<
-        // batch_X <-- images
-        // batch_Y <-- labels 
-        // void get_next_batch(int n, float *X, int *Y, int w, int h, int c, int CLASSES, FILE *fp)
-            /**
-             * sample next batch of data for training model
-             * 
-             * Input:
-             *      n --> batch_size
-             *      w, h, c
-             *      CLASSES
-             *      fp
-             * Output:
-             *      X   [n,c,h,w]
-             *      Y   [n]
-             * */
-        // get_same_batch(net->batchsize, net->input, batch_Y, 
-        //                 net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
-        get_next_batch(net->batchsize, net->input, batch_Y, 
-                        net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
-        // printf("finished batch\n");        
-        clock_gettime(CLOCK_MONOTONIC, &start);
-        forward_alexnet(net);
-        clock_gettime(CLOCK_MONOTONIC, &finish);
-        duration = (finish.tv_sec - start.tv_sec);
-        duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-        printf("forward_alexnet duration: %.4fs \n", duration);
+            get_next_batch(net->batchsize, net->input, batch_Y,
+                           net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units);
 
-        for (int i = 0; i < net->batchsize; i++)
-            preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
+            forward_alexnet(net);
+
+            for (int i = 0; i < net->batchsize; i++)
+                preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
 
 #ifdef SHOW_PREDCITION_DETAIL
-        printf("pred[ ");
-        for (int i = 0; i < net->batchsize; i++)
-            printf("%d ", preds[i]);
-        printf("]  label[ ");
-        for (int i = 0; i < net->batchsize; i++)
-            printf("%d ", batch_Y[i]);
-        printf("]\n");
+            printf("pred[ ");
+            for (int i = 0; i < net->batchsize; i++)
+                printf("%d ", preds[i]);
+            printf("]  label[ ");
+            for (int i = 0; i < net->batchsize; i++)
+                printf("%d ", batch_Y[i]);
+            printf("]\n");
 #endif
-        compute_batch_metrics(preds, batch_Y, net->batchsize);
+            compute_batch_metrics(preds, batch_Y, net->batchsize);
 
-        clock_gettime(CLOCK_MONOTONIC, &start);
-        backward_alexnet(net, batch_Y);
-        clock_gettime(CLOCK_MONOTONIC, &finish);
-        duration = (finish.tv_sec - start.tv_sec);
-        duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-        printf("backward_alexnet duration: %.4fs \n", duration);
-        printf("-----------------------------%d (batch %d/%d)---------------------------------\n", e+1, b+1, steps_per_epoch);
-        } // end batch loop
+            backward_alexnet(net, batch_Y);
+        }
         printf("============================= epoch %d / %d end =============================\n", e+1, epochs);
     }
     printf(">>>>>>>>>>>>>>>>>>>>>>>>>>> training end >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
 
-    // alexnet_test(net);   // was alexnet_test(&net) — &net is alexnet**, not alexnet*
-
-    fclose(fp);
     free(net->input);
     free(batch_Y);
     free(preds);
@@ -687,29 +592,11 @@ void alexnet_test(alexnet *net)
 {
     int *batch_Y = (int *)malloc(net->batchsize * sizeof(int));
     int *preds   = (int *)malloc(net->batchsize * sizeof(int));
-    FILE *fp = fopen("image_val.list", "r");
-    if (!fp) {
-        fprintf(stderr, "Error: Cannot open image_val.list for test\n");
-        free(batch_Y);
-        free(preds);
-        return;
-    }
 
-    // Count total images in validation list
-    int total_images = 0;
-    {
-        int lbl; char path[512];
-        while (fscanf(fp, "%d %s", &lbl, path) == 2)
-            total_images++;
-        rewind(fp);
-    }
-    int steps = total_images / net->batchsize;
-    if (steps < 1) steps = 1;
-    printf("image_val.list: %d images, batchsize: %d -> %d steps\n",
-           total_images, net->batchsize, steps);
+    // In-memory one-batch evaluation (same data source path as training).
+    int steps = 1;
 
     printf(">>>>>>>>>>>>>>>>>>>>>>>>>> start test pass >>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
-    struct timespec start, finish; float duration;
 
     // allocate a fresh input buffer for the test pass
     float *test_input  = (float *)malloc(net->batchsize * net->conv1.in_channels * net->conv1.in_w * net->conv1.in_h * sizeof(float));
@@ -722,14 +609,10 @@ void alexnet_test(alexnet *net)
     for (int b = 0; b < steps; b++)
     {
         get_next_batch(net->batchsize, net->input, batch_Y,
-                       net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units, fp);
+                       net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units);
 
-        clock_gettime(CLOCK_MONOTONIC, &start);
         forward_alexnet(net);
-        clock_gettime(CLOCK_MONOTONIC, &finish);
-        duration = (finish.tv_sec - start.tv_sec);
-        duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-        printf("batch %d/%d  forward: %.4fs\n", b+1, steps, duration);
+        printf("batch %d/%d  forward done\n", b+1, steps);
 
         for (int i = 0; i < net->batchsize; i++)
             preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
@@ -760,7 +643,6 @@ void alexnet_test(alexnet *net)
 
     free(test_input);
     net->input = saved_input;
-    fclose(fp);
     free(batch_Y);
     free(preds);
 }

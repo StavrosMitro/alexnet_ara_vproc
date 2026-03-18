@@ -41,7 +41,7 @@ read_sequence = [
 # --- 3. Read the binary file ---
 print("Reading weights.bin...")
 try:
-    all_data = np.fromfile('temp.weights', dtype=np.float32)
+    all_data = np.fromfile('temp2.weights', dtype=np.float32)
 except FileNotFoundError:
     print("Error: weights.bin not found!")
     exit(1)

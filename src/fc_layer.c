@@ -4,9 +4,7 @@
 // Author:      Haris Wang
 //
 #include <stdlib.h>
-#include <stdio.h>
 #include <math.h>
-#include <pthread.h>
 #include <string.h>
 #include "fc_layer.h"
 #include "matrix.h"
@@ -20,7 +18,7 @@ typedef struct fc_args{
     short ed_tunits;
 } fc_args;
 
-static void* pthread_fc_op_forward(void *argv)
+static void fc_op_forward_range(void *argv)
 {
     /**
      * pthread fc_op_forward
@@ -49,23 +47,22 @@ static void* pthread_fc_op_forward(void *argv)
     }
     free(t_output);
     free(t_weights);
+    return;
 }
 
 void fc_op_forward(fc_op *op)
 {
-    short tnum = 8; // number of threads
+    short tnum = 8; // number of partitions
     if (op->out_units < tnum)
     {
         fc_args args;
         args.op = op;
         args.st_tunits = 0;
         args.ed_tunits = op->out_units;
-        pthread_fc_op_forward((void *)(&args));
+        fc_op_forward_range((void *)(&args));
     }else {
         fc_args args[tnum+1];
-        pthread_t tid[tnum+1];
         short internal = ceil(1.0 * op->out_units / tnum);
-        short actual_threads = 0;
     
         for (int p = 0; p < tnum; p++)
         {
@@ -73,17 +70,13 @@ void fc_op_forward(fc_op *op)
             args[p].st_tunits = p*internal;
             args[p].ed_tunits = MIN(args[p].st_tunits+internal, op->out_units);
             if (args[p].st_tunits >= op->out_units) break;
-            actual_threads++;
-            pthread_create(&tid[p], NULL, pthread_fc_op_forward, (void *)(&args[p]));
+            fc_op_forward_range((void *)(&args[p]));
         }
-
-        for (int p = 0; p < actual_threads; p++)
-            pthread_join(tid[p], NULL);
     }
 
 }
 
-static void* pthread_fc_op_backward(void *argv)
+static void fc_op_backward_range(void *argv)
 {
     /**
      * pthread fc_op_backward
@@ -133,22 +126,21 @@ static void* pthread_fc_op_backward(void *argv)
             }
         }
     }
+    return;
 }
 
 void fc_op_backward(fc_op *op)
 {
-    short tnum = 8; // number of threads
+    short tnum = 8; // number of partitions
     if (op->out_units < tnum) {
         fc_args args;
         args.op = op;
         args.st_tunits = 0;
         args.ed_tunits = op->out_units;
-        pthread_fc_op_backward((void *)(&args));
+        fc_op_backward_range((void *)(&args));
     }else {
         fc_args args[tnum+1];
-        pthread_t tid[tnum+1];
         short internal = ceil(1.0 * op->out_units / tnum);
-        short actual_threads = 0;
 
         for (int p = 0; p < tnum; p++)
         {
@@ -156,12 +148,8 @@ void fc_op_backward(fc_op *op)
             args[p].st_tunits = p*internal;
             args[p].ed_tunits = MIN(args[p].st_tunits+internal, op->out_units);
             if (args[p].st_tunits >= op->out_units) break;
-            actual_threads++;
-            pthread_create(&tid[p], NULL, pthread_fc_op_backward, (void *)(&args[p]));
+            fc_op_backward_range((void *)(&args[p]));
         }
-
-        for (int p = 0; p < actual_threads; p++)
-            pthread_join(tid[p], NULL);
     }
 
 }
@@ -191,14 +179,13 @@ void free_fc_dweights(fc_op *op)
     free(op->d_bias);
 }
 
-void save_fc_weights(fc_op *op, FILE *fp)
+void save_fc_weights(fc_op *op)
 {
-    fwrite(op->weights, sizeof(float), op->in_units * op->out_units, fp);
-    fwrite(op->bias,    sizeof(float), op->out_units, fp);
+    (void)op;
 }
 
-void load_fc_weights(fc_op *op, FILE *fp)
+void load_fc_weights(fc_op *op, float *w_array, float *b_array)
 {
-    fread(op->weights, sizeof(float), op->in_units * op->out_units, fp);
-    fread(op->bias,    sizeof(float), op->out_units, fp);
+    memcpy(op->weights, w_array, sizeof(float) * op->in_units * op->out_units);
+    memcpy(op->bias, b_array, sizeof(float) * op->out_units);
 }

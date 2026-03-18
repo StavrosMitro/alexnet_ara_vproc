@@ -5,7 +5,7 @@
 //
 #include <stdlib.h>
 #include <math.h>
-#include <pthread.h>
+#include <string.h>
 #include "maxpooling_layer.h"
 
 #define MAX(a,b) (((a) > (b)) ? (a) : (b))
@@ -17,7 +17,7 @@ typedef struct mp_args{
     short batch_id;
 } mp_args;
 
-static void* pthread_mp_op_forward(void *argv)
+static void mp_op_forward_single(void *argv)
 {
     mp_args mp;
     memcpy(&mp, (mp_args *)argv, sizeof(mp_args));
@@ -67,16 +67,12 @@ static void* pthread_mp_op_forward(void *argv)
 void max_pooling_op_forward(max_pooling_op *op)
 {
     mp_args args[op->batchsize+1];
-    pthread_t tid[op->batchsize+1];
     for (int p = 0; p < op->batchsize; p++)
     {
         args[p].op = op;
         args[p].batch_id = p;
-        pthread_create(&tid[p], NULL, pthread_mp_op_forward, (void *)(&args[p]));
+        mp_op_forward_single((void *)(&args[p]));
     }
-    
-    for (int p = 0; p < op->batchsize; p++)
-        pthread_join(tid[p], NULL);
 }
 
 void max_pooling_op_backward(max_pooling_op *op)

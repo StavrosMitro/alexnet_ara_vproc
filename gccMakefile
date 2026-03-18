@@ -1,41 +1,32 @@
-CC=gcc
+CC = gcc
+CFLAGS = -w -O3 -g
+LDFLAGS = -lm -lpthread
 
+TARGET = alexnet_native
+OBJDIR = ./obj_native/
+SRC = ./src/
 
-TARGET=alexnet
-OBJDIR=./obj/
-SRC=./src/
-CLFAGS=-w -lm -lpthread -g 
-
-LAYER_OBJ=activation_layer.o batchnorm_layer.o convolution_layer.o dropout_layer.o maxpooling_layer.o fc_layer.o
+LAYER_OBJ = activation_layer.o batchnorm_layer.o convolution_layer.o dropout_layer.o maxpooling_layer.o fc_layer.o
 LAYER_OBJS = $(addprefix $(OBJDIR), $(LAYER_OBJ))
 
-TAR_OBJ=train.o inference.o data.o
+TAR_OBJ = train.o inference.o data.o matrix.o weights.o image_inference.o dataset_bin.o
 TAR_OBJS = $(addprefix $(OBJDIR), $(TAR_OBJ))
 
+all: $(TARGET)
 
 $(OBJDIR):
-	mkdir -p $(OBJDIR) 
+	mkdir -p $(OBJDIR)
 
-$(TARGET): $(TAR_OBJS) $(LAYER_OBJS) 
-	$(CC) -o $(OBJDIR)matrix.o -c $(SRC)matrix.c $(CLFAGS)
-	$(CC) -o $@	$(SRC)alexnet.c $(TAR_OBJS) $(LAYER_OBJS) $(OBJDIR)matrix.o $(CLFAGS)
+# Κανόνας για C αρχεία
+$(OBJDIR)%.o: $(SRC)%.c | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-$(TAR_OBJS):
-	$(CC) -o $(OBJDIR)train.o -c $(SRC)train.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)inference.o -c $(SRC)inference.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)data.o -c $(SRC)data.c $(CLFAGS)
+# Κανόνας για το data.S (Η εντολή .incbin δουλεύει και στον x86 Assembler!)
+$(OBJDIR)dataset_bin.o: $(SRC)data.S | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-$(LAYER_OBJS):
-	$(CC) -o $(OBJDIR)activation_layer.o -c $(SRC)activation_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)batchnorm_layer.o -c $(SRC)batchnorm_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)convolution_layer.o -c $(SRC)convolution_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)dropout_layer.o -c $(SRC)dropout_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)maxpooling_layer.o -c $(SRC)maxpooling_layer.c $(CLFAGS)
-	$(CC) -o $(OBJDIR)fc_layer.o -c $(SRC)fc_layer.c $(CLFAGS)
+$(TARGET): $(TAR_OBJS) $(LAYER_OBJS) $(SRC)alexnet.c
+	$(CC) $(CFLAGS) $(SRC)alexnet.c $(TAR_OBJS) $(LAYER_OBJS) -o $@ $(LDFLAGS)
 
-
-all: $(OBJDIR) $(TARGET)
-
-
-clean: 
+clean:
 	rm -rf $(OBJDIR) $(TARGET)

@@ -5,7 +5,6 @@
 //
 #include <stdlib.h>
 #include <math.h>
-#include <pthread.h>
 #include "dropout_layer.h"
 
 void dropout(float *x, float prob, int units)

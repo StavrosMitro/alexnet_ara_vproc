@@ -3,7 +3,7 @@
 // Description: interface of convolution layer
 // Author:      Haris Wang
 //
-#include <stdlib.h>
+// #include <stdlib.h>
 
 typedef struct conv_op {
     float *input;   float *d_input;

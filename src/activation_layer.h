@@ -3,7 +3,7 @@
 // Description: interface of activation layer
 // Author:      Haris Wang
 //
-#include <stdlib.h>
+// #include <stdlib.h>
 
 
 typedef struct nonlinear_op {
