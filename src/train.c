@@ -2,7 +2,7 @@
 // File:        train.c
 // Description: Implementation of functions related to training
 // Author:      Haris Wang
-//
+// Corrections: Stavros Mitropoulos
 #include <stdlib.h>
 #include <stdio.h>
 #include <assert.h>

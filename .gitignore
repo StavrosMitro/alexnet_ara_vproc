@@ -1,0 +1,54 @@
+# Compiled object files
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dll
+*.dylib
+
+# Executables
+alexnet
+alexnet_asan
+*.exe
+*.out
+*.app
+
+# Model weights and large binary files
+*.weights
+temp*
+
+# Build directories
+obj/
+build/
+dist/
+*.dSYM/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.project
+.classpath
+.c9/
+*.sublime-workspace
+*.sublime-project
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.env
+
+# OS-specific
+Thumbs.db
+.DS_Store
