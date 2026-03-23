@@ -594,7 +594,7 @@ void alexnet_train(alexnet *net, int epochs)
     // int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
     // int preds[net->fc3.out_units];
     int *preds   = (int   *)malloc(net->batchsize * sizeof(int));
-    FILE *fp = fopen("./images.list", "r");
+    FILE *fp = fopen("./images30k.list", "r");
 
     // Count total number of images in the list
     int total_images = 0;
