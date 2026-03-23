@@ -115,50 +115,76 @@ static void momentum_sgd(float *w, float *v_w, float *d_w, int units)
 static void gradient_descent_a(void *argv)
 {
     alexnet *net = (alexnet *)argv;
-    momentum_sgd(net->fc1.weights, v_fc1_weights, net->fc1.d_weights, C5_CHANNELS*FC6_LAYER*POOLING5_L*POOLING5_L);
+    if (net->trainable.fc1)
+        momentum_sgd(net->fc1.weights, v_fc1_weights, net->fc1.d_weights, C5_CHANNELS*FC6_LAYER*POOLING5_L*POOLING5_L);
 }
 
 static void gradient_descent_b(void *argv)
 {
     alexnet *net = (alexnet *)argv;
-    momentum_sgd(net->fc2.weights, v_fc2_weights, net->fc2.d_weights, FC6_LAYER*FC7_LAYER);
+    if (net->trainable.fc2)
+        momentum_sgd(net->fc2.weights, v_fc2_weights, net->fc2.d_weights, FC6_LAYER*FC7_LAYER);
 }
 
 static void gradient_descent_c(void *argv)
 {
     alexnet *net = (alexnet *)argv;
-    momentum_sgd(net->fc3.weights, v_fc3_weights, net->fc3.d_weights, FC7_LAYER*OUT_LAYER);
+    if (net->trainable.fc3)
+        momentum_sgd(net->fc3.weights, v_fc3_weights, net->fc3.d_weights, FC7_LAYER*OUT_LAYER);
 }
 
 static void gradient_descent_d(void *argv)
 {
     alexnet *net = (alexnet *)argv;
 
-    momentum_sgd(net->conv1.weights, v_conv1_weights, net->conv1.d_weights, C1_CHANNELS*IN_CHANNELS*C1_KERNEL_L*C1_KERNEL_L);
-    momentum_sgd(net->conv2.weights, v_conv2_weights, net->conv2.d_weights, C2_CHANNELS*C1_CHANNELS*C2_KERNEL_L*C2_KERNEL_L);
-    momentum_sgd(net->conv3.weights, v_conv3_weights, net->conv3.d_weights, C3_CHANNELS*C2_CHANNELS*C3_KERNEL_L*C3_KERNEL_L);
-    momentum_sgd(net->conv4.weights, v_conv4_weights, net->conv4.d_weights, C4_CHANNELS*C3_CHANNELS*C4_KERNEL_L*C4_KERNEL_L);
-    momentum_sgd(net->conv5.weights, v_conv5_weights, net->conv5.d_weights, C5_CHANNELS*C4_CHANNELS*C5_KERNEL_L*C5_KERNEL_L);
+    if (net->trainable.conv1)
+        momentum_sgd(net->conv1.weights, v_conv1_weights, net->conv1.d_weights, C1_CHANNELS*IN_CHANNELS*C1_KERNEL_L*C1_KERNEL_L);
+    if (net->trainable.conv2)
+        momentum_sgd(net->conv2.weights, v_conv2_weights, net->conv2.d_weights, C2_CHANNELS*C1_CHANNELS*C2_KERNEL_L*C2_KERNEL_L);
+    if (net->trainable.conv3)
+        momentum_sgd(net->conv3.weights, v_conv3_weights, net->conv3.d_weights, C3_CHANNELS*C2_CHANNELS*C3_KERNEL_L*C3_KERNEL_L);
+    if (net->trainable.conv4)
+        momentum_sgd(net->conv4.weights, v_conv4_weights, net->conv4.d_weights, C4_CHANNELS*C3_CHANNELS*C4_KERNEL_L*C4_KERNEL_L);
+    if (net->trainable.conv5)
+        momentum_sgd(net->conv5.weights, v_conv5_weights, net->conv5.d_weights, C5_CHANNELS*C4_CHANNELS*C5_KERNEL_L*C5_KERNEL_L);
 
-    momentum_sgd(net->conv1.bias,   v_conv1_bias,   net->conv1.d_bias, C1_CHANNELS);
-    momentum_sgd(net->conv2.bias,   v_conv2_bias,   net->conv2.d_bias, C2_CHANNELS);
-    momentum_sgd(net->conv3.bias,   v_conv3_bias,   net->conv3.d_bias, C3_CHANNELS);
-    momentum_sgd(net->conv4.bias,   v_conv4_bias,   net->conv4.d_bias, C4_CHANNELS);
-    momentum_sgd(net->conv5.bias,   v_conv5_bias,   net->conv5.d_bias, C5_CHANNELS);
-    momentum_sgd(net->fc1.bias,     v_fc1_bias,     net->fc1.d_bias,   FC6_LAYER);
-    momentum_sgd(net->fc2.bias,     v_fc2_bias,     net->fc2.d_bias,   FC7_LAYER);
-    momentum_sgd(net->fc3.bias,     v_fc3_bias,     net->fc3.d_bias,   OUT_LAYER);
+    if (net->trainable.conv1)
+        momentum_sgd(net->conv1.bias,   v_conv1_bias,   net->conv1.d_bias, C1_CHANNELS);
+    if (net->trainable.conv2)
+        momentum_sgd(net->conv2.bias,   v_conv2_bias,   net->conv2.d_bias, C2_CHANNELS);
+    if (net->trainable.conv3)
+        momentum_sgd(net->conv3.bias,   v_conv3_bias,   net->conv3.d_bias, C3_CHANNELS);
+    if (net->trainable.conv4)
+        momentum_sgd(net->conv4.bias,   v_conv4_bias,   net->conv4.d_bias, C4_CHANNELS);
+    if (net->trainable.conv5)
+        momentum_sgd(net->conv5.bias,   v_conv5_bias,   net->conv5.d_bias, C5_CHANNELS);
+    if (net->trainable.fc1)
+        momentum_sgd(net->fc1.bias,     v_fc1_bias,     net->fc1.d_bias,   FC6_LAYER);
+    if (net->trainable.fc2)
+        momentum_sgd(net->fc2.bias,     v_fc2_bias,     net->fc2.d_bias,   FC7_LAYER);
+    if (net->trainable.fc3)
+        momentum_sgd(net->fc3.bias,     v_fc3_bias,     net->fc3.d_bias,   OUT_LAYER);
 
-    momentum_sgd(net->bn1.gamma, v_bn1_gamma, net->bn1.d_gamma, C1_CHANNELS);
-    momentum_sgd(net->bn2.gamma, v_bn2_gamma, net->bn2.d_gamma, C2_CHANNELS);
-    momentum_sgd(net->bn3.gamma, v_bn3_gamma, net->bn3.d_gamma, C3_CHANNELS);
-    momentum_sgd(net->bn4.gamma, v_bn4_gamma, net->bn4.d_gamma, C4_CHANNELS);
-    momentum_sgd(net->bn5.gamma, v_bn5_gamma, net->bn5.d_gamma, C5_CHANNELS);
-    momentum_sgd(net->bn1.beta,  v_bn1_beta,  net->bn1.d_beta,  C1_CHANNELS);
-    momentum_sgd(net->bn2.beta,  v_bn2_beta,  net->bn2.d_beta,  C2_CHANNELS);
-    momentum_sgd(net->bn3.beta,  v_bn3_beta,  net->bn3.d_beta,  C3_CHANNELS);
-    momentum_sgd(net->bn4.beta,  v_bn4_beta,  net->bn4.d_beta,  C4_CHANNELS);
-    momentum_sgd(net->bn5.beta,  v_bn5_beta,  net->bn5.d_beta,  C5_CHANNELS);
+    if (net->trainable.bn1) {
+        momentum_sgd(net->bn1.gamma, v_bn1_gamma, net->bn1.d_gamma, C1_CHANNELS);
+        momentum_sgd(net->bn1.beta,  v_bn1_beta,  net->bn1.d_beta,  C1_CHANNELS);
+    }
+    if (net->trainable.bn2) {
+        momentum_sgd(net->bn2.gamma, v_bn2_gamma, net->bn2.d_gamma, C2_CHANNELS);
+        momentum_sgd(net->bn2.beta,  v_bn2_beta,  net->bn2.d_beta,  C2_CHANNELS);
+    }
+    if (net->trainable.bn3) {
+        momentum_sgd(net->bn3.gamma, v_bn3_gamma, net->bn3.d_gamma, C3_CHANNELS);
+        momentum_sgd(net->bn3.beta,  v_bn3_beta,  net->bn3.d_beta,  C3_CHANNELS);
+    }
+    if (net->trainable.bn4) {
+        momentum_sgd(net->bn4.gamma, v_bn4_gamma, net->bn4.d_gamma, C4_CHANNELS);
+        momentum_sgd(net->bn4.beta,  v_bn4_beta,  net->bn4.d_beta,  C4_CHANNELS);
+    }
+    if (net->trainable.bn5) {
+        momentum_sgd(net->bn5.gamma, v_bn5_gamma, net->bn5.d_gamma, C5_CHANNELS);
+        momentum_sgd(net->bn5.beta,  v_bn5_beta,  net->bn5.d_beta,  C5_CHANNELS);
+    }
 }
 
 static void gradient_descent(alexnet *net)

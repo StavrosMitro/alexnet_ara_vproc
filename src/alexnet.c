@@ -561,6 +561,25 @@ void load_alexnet(alexnet *net)
     printf("Network pointers successfully bound to RAM arrays! \n");
 }
 
+void alexnet_set_all_trainable(alexnet *net, short trainable)
+{
+    net->trainable.conv1 = trainable;
+    net->trainable.conv2 = trainable;
+    net->trainable.conv3 = trainable;
+    net->trainable.conv4 = trainable;
+    net->trainable.conv5 = trainable;
+
+    net->trainable.bn1 = trainable;
+    net->trainable.bn2 = trainable;
+    net->trainable.bn3 = trainable;
+    net->trainable.bn4 = trainable;
+    net->trainable.bn5 = trainable;
+
+    net->trainable.fc1 = trainable;
+    net->trainable.fc2 = trainable;
+    net->trainable.fc3 = trainable;
+}
+
 void setup_alexnet(alexnet *net, short batchsize)
 {
     /**
@@ -726,6 +745,8 @@ void setup_alexnet(alexnet *net, short batchsize)
 
     net->fc3.in_units = FC7_LAYER;
     net->fc3.out_units = OUT_LAYER;
+
+    alexnet_set_all_trainable(net, 1);
 }
 
 void alexnet_init_weights(alexnet *net)
@@ -738,7 +759,7 @@ void alexnet_init_weights(alexnet *net)
      * In training builds, embedded arrays may be placeholders; initialize
      * weights randomly unless embedded loading is explicitly enabled.
      */
-#if defined(INFERENCE_MODE) || defined(ALEXNET_USE_EMBEDDED_WEIGHTS)
+#if defined(ALEXNET_MODE_TRAIN) || defined(INFERENCE_MODE) || defined(ALEXNET_USE_EMBEDDED_WEIGHTS)
     load_alexnet(net);
     return;
 #endif
@@ -820,6 +841,14 @@ int main(void)
     malloc_alexnet(&net);
     printf("allocation of net struct\n");
     alexnet_init_weights(&net);
+
+    /* Train only selected layers: conv4, conv5, fc2, fc3 */
+    alexnet_set_all_trainable(&net, 0);
+    net.trainable.conv4 = 1;
+    net.trainable.conv5 = 1;
+    net.trainable.fc2 = 1;
+    net.trainable.fc3 = 1;
+
     alexnet_train(&net, ALEXNET_EPOCHS);
     free_alexnet(&net);
     #elif defined(ALEXNET_MODE_INFERENCE)

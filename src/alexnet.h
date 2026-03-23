@@ -128,6 +128,12 @@ typedef struct network {
     nonlinear_op relu7;
 
     fc_op fc3;
+
+    struct {
+        short conv1, conv2, conv3, conv4, conv5;
+        short bn1, bn2, bn3, bn4, bn5;
+        short fc1, fc2, fc3;
+    } trainable;
 } alexnet;
 
 
@@ -147,6 +153,7 @@ int argmax(float *arr, int n);
 
 void malloc_alexnet(alexnet *net);
 void free_alexnet(alexnet *net);
+void alexnet_set_all_trainable(alexnet *net, short trainable);
 
 void set_alexnet(alexnet *net, short batchsize, char *weights_path);
 
