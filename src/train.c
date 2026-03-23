@@ -558,6 +558,9 @@ void alexnet_train(alexnet *net, int epochs)
         {
             printf("-----------------------------step %d / %d---------------------------------\n", b+1, steps_per_epoch);
 
+            // get_same_batch(net->batchsize, net->input, batch_Y,
+            //                net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units);
+
             get_next_batch(net->batchsize, net->input, batch_Y,
                            net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units);
 

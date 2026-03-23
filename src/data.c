@@ -203,25 +203,24 @@ image load_image(const unsigned char *start_img, int W, int H, int channels, int
 
 
 void get_next_batch(int n, float *X, int *Y, 
-                        int w, int h, int c, int CLASSES )
+                    int w, int h, int c, int CLASSES )
 {
     /**
      * sample next batch of data for training model
-     * 
-     * Input:
-     *      n
-     *      w, h, c
-     *      CLASSES
-     *      fp
+     * * Input:
+     * n
+     * w, h, c
+     * CLASSES
      * Output:
-     *      X   [n,c,h,w]
-     *      Y   [n]
+     * X   [n,c,h,w]
+     * Y   [n]
      * */
     (void)CLASSES;
     if (n <= 0) return;
 
     image img;
-    int imagesize = w*h*c;
+    int imagesize_floats = w * h * c; // Size for the output float array
+    int image_bytes = w * h * c;      // Size of the raw image in the binary array (1 byte per pixel channel)
 
     int total = cifar10_count;
     if (total <= 0) return;
@@ -229,24 +228,16 @@ void get_next_batch(int n, float *X, int *Y,
     for (int i = 0; i < n; i++)
     {
         int idx = (dataset_cursor + i) % total;
-        unsigned int start = cifar10_offsets[idx];
-        unsigned int end   = cifar10_offsets[idx+1];
-        unsigned int bytes = end - start;
-
-        if ((int)bytes != cifar10_image_bytes) {
-            printf("Warning: sample %d has %u bytes (expected %d). Skipping sample.\n",
-                   idx, bytes, cifar10_image_bytes);
-            continue;
-        }
+        unsigned int start = idx * image_bytes;
 
         Y[i] = cifar10_labels[idx];
+        
         img = load_image(cifar10_data + start, w, h, c, 0);
-        memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
+        memcpy(X + i * imagesize_floats, img.data, imagesize_floats * sizeof(float));
+        
         free_image(&img);
     }
-
     dataset_cursor = (dataset_cursor + n) % total;
-
 }
 
 
@@ -266,8 +257,31 @@ void get_same_batch(int n, float *X, int *Y,
      *      X   [n,c,h,w]
      *      Y   [n]
      * */
-    // In streaming mode, this follows get_next_batch semantics.
-    get_next_batch(n, X, Y, w, h, c, CLASSES);
+    (void)CLASSES;
+    if (n <= 0) return;
+
+    int total = cifar10_count;
+    if (total <= 0) return;
+
+    int imagesize_floats = w * h * c;
+    int image_bytes = w * h * c;
+
+    // Pin the batch window once so every call reuses the same samples.
+    static int fixed_batch_start = -1;
+    if (fixed_batch_start < 0 || fixed_batch_start >= total)
+        fixed_batch_start = dataset_cursor % total;
+
+    for (int i = 0; i < n; i++)
+    {
+        int idx = (fixed_batch_start + i) % total;
+        unsigned int start = idx * image_bytes;
+
+        Y[i] = cifar10_labels[idx];
+
+        image img = load_image(cifar10_data + start, w, h, c, 0);
+        memcpy(X + i * imagesize_floats, img.data, imagesize_floats * sizeof(float));
+        free_image(&img);
+    }
 
 }
 

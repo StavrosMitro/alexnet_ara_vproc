@@ -2,6 +2,23 @@ CC = gcc
 CFLAGS = -w -O3 -g
 LDFLAGS = -lm -lpthread
 
+# Build mode for alexnet.c compile-time switches.
+# Usage:
+#   make -f gccMakefile MODE=inference
+#   make -f gccMakefile MODE=train BATCHSIZE=128 EPOCHS=20
+MODE ?= inference
+BATCHSIZE ?= 400
+EPOCHS ?= 1000
+INFER_IDX ?= -1
+
+ifeq ($(MODE),train)
+MODE_DEFS = -DALEXNET_MODE_TRAIN -DALEXNET_BATCHSIZE=$(BATCHSIZE) -DALEXNET_EPOCHS=$(EPOCHS)
+else ifeq ($(MODE),inference)
+MODE_DEFS = -DALEXNET_MODE_INFERENCE -DALEXNET_INFER_IDX=$(INFER_IDX)
+else
+$(error Unsupported MODE='$(MODE)'. Use MODE=train or MODE=inference)
+endif
+
 TARGET = alexnet_native
 OBJDIR = ./obj_native/
 SRC = ./src/
@@ -26,7 +43,16 @@ $(OBJDIR)dataset_bin.o: $(SRC)data.S | $(OBJDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(TARGET): $(TAR_OBJS) $(LAYER_OBJS) $(SRC)alexnet.c
-	$(CC) $(CFLAGS) $(SRC)alexnet.c $(TAR_OBJS) $(LAYER_OBJS) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) $(MODE_DEFS) $(SRC)alexnet.c $(TAR_OBJS) $(LAYER_OBJS) -o $@ $(LDFLAGS)
+
+run: $(TARGET)
+	./$(TARGET)
+
+run-train:
+	$(MAKE) -f gccMakefile MODE=train run
+
+run-inference:
+	$(MAKE) -f gccMakefile MODE=inference run
 
 clean:
 	rm -rf $(OBJDIR) $(TARGET)

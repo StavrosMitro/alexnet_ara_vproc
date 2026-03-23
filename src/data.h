@@ -22,4 +22,6 @@ void get_random_batch(int n, float *X, int *Y,
                         int w, int h, int c, int CLASSES);
 void get_next_batch(int n, float *X, int *Y, 
                         int w, int h, int c, int CLASSES );
+void get_same_batch(int n, float *X, int *Y,
+                        int w, int h, int c, int CLASSES );
 int get_dataset_count(void);
