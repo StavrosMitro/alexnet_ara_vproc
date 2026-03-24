@@ -5,6 +5,7 @@
 //
 // #include <stdlib.h>
 #include <stdio.h>
+#include <stdint.h>
 // #include <assert.h>
 #include <string.h>
 #include "alexnet.h"
@@ -14,6 +15,27 @@
 
 // #define LEARNING_RATE 0.001
 #define LEARNING_RATE 0.01
+
+
+static uint64_t checksum_bytes(const unsigned char *bytes, size_t len)
+{
+    uint64_t hash = 1469598103934665603ULL;
+    for (size_t i = 0; i < len; i++) {
+        hash ^= (uint64_t)bytes[i];
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+static uint64_t checksum_f32(const float *arr, size_t n)
+{
+    return checksum_bytes((const unsigned char *)arr, n * sizeof(float));
+}
+
+static uint64_t checksum_i32(const int *arr, size_t n)
+{
+    return checksum_bytes((const unsigned char *)arr, n * sizeof(int));
+}
 
 
 static void cross_entropy_loss(float *delta_preds, const float *preds, const int *labels, int units, int BATCH_SIZE)
@@ -250,7 +272,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #ifdef SHOW_OP_TIME
 #endif
     net->fc3.d_input = (float *)calloc(net->batchsize * net->fc3.in_units, sizeof(float));
-    fc_op_backward(&(net->fc3));
+    if (net->trainable.fc3)
+        fc_op_backward_full(&(net->fc3));
+    else
+        fc_op_backward_input_only(&(net->fc3));
     free(net->fc3.d_output);
     free(net->fc3.output);
 #ifdef SHOW_OP_TIME
@@ -269,7 +294,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->fc2.d_input = (float *)calloc(net->batchsize * net->fc2.in_units, sizeof(float));
     net->fc2.d_output = net->relu7.d_input;
-    fc_op_backward(&(net->fc2));
+    if (net->trainable.fc2)
+        fc_op_backward_full(&(net->fc2));
+    else
+        fc_op_backward_input_only(&(net->fc2));
     free(net->fc2.d_output);
     free(net->fc2.output);
 #ifdef SHOW_OP_TIME
@@ -288,7 +316,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->fc1.d_input = (float *)calloc(net->batchsize * net->fc1.in_units, sizeof(float));
     net->fc1.d_output = net->relu6.d_input;
-    fc_op_backward(&(net->fc1));
+    if (net->trainable.fc1)
+        fc_op_backward_full(&(net->fc1));
+    else
+        fc_op_backward_input_only(&(net->fc1));
     free(net->fc1.d_output);
     free(net->fc1.output);
 #ifdef SHOW_OP_TIME
@@ -320,7 +351,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->bn5.d_input = (float *)calloc(net->batchsize * net->bn5.units, sizeof(float));
     net->bn5.d_output = net->relu5.d_input;
-    batch_norm_op_backward(&(net->bn5));
+    if (net->trainable.bn5)
+        batch_norm_op_backward_full(&(net->bn5));
+    else
+        batch_norm_op_backward_input_only(&(net->bn5));
     free(net->bn5.d_output);
     free(net->bn5.output);
     for(int i=0; i< net->batchsize * net->bn5.units; i++)
@@ -342,7 +376,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->conv5.d_input = (float *)calloc(net->batchsize * net->conv5.in_units, sizeof(float));
     net->conv5.d_output = net->bn5.d_input;
-    conv_op_backward(&(net->conv5));
+    if (net->trainable.conv5)
+        conv_op_backward_full(&(net->conv5));
+    else
+        conv_op_backward_input_only(&(net->conv5));
     free(net->conv5.d_output);
     free(net->conv5.output);
 #ifdef SHOW_OP_TIME
@@ -361,7 +398,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->bn4.d_input = (float *)calloc(net->batchsize * net->bn4.units, sizeof(float));
     net->bn4.d_output = net->relu4.d_input;
-    batch_norm_op_backward(&(net->bn4));
+    if (net->trainable.bn4)
+        batch_norm_op_backward_full(&(net->bn4));
+    else
+        batch_norm_op_backward_input_only(&(net->bn4));
     free(net->bn4.d_output);
     free(net->bn4.output);
 #ifdef SHOW_OP_TIME
@@ -383,7 +423,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->conv4.d_input = (float *)calloc(net->batchsize * net->conv4.in_units, sizeof(float));
     net->conv4.d_output = net->bn4.d_input;
-    conv_op_backward(&(net->conv4));
+    if (net->trainable.conv4)
+        conv_op_backward_full(&(net->conv4));
+    else
+        conv_op_backward_input_only(&(net->conv4));
     free(net->conv4.d_output);
     free(net->conv4.output);
 #ifdef SHOW_OP_TIME
@@ -402,7 +445,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->bn3.d_input = (float *)calloc(net->batchsize * net->bn3.units, sizeof(float));
     net->bn3.d_output = net->relu3.d_input;
-    batch_norm_op_backward(&(net->bn3));
+    if (net->trainable.bn3)
+        batch_norm_op_backward_full(&(net->bn3));
+    else
+        batch_norm_op_backward_input_only(&(net->bn3));
     free(net->bn3.d_output);
     free(net->bn3.output);
 #ifdef SHOW_OP_TIME
@@ -424,7 +470,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->conv3.d_input = (float *)calloc(net->batchsize * net->conv3.in_units, sizeof(float));
     net->conv3.d_output = net->bn3.d_input;
-    conv_op_backward(&(net->conv3));
+    if (net->trainable.conv3)
+        conv_op_backward_full(&(net->conv3));
+    else
+        conv_op_backward_input_only(&(net->conv3));
     free(net->conv3.d_output);
     free(net->conv3.output);
 #ifdef SHOW_OP_TIME
@@ -465,7 +514,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->bn2.d_input = (float *)calloc(net->batchsize * net->bn2.units, sizeof(float));
     net->bn2.d_output = net->relu2.d_input;
-    batch_norm_op_backward(&(net->bn2));
+    if (net->trainable.bn2)
+        batch_norm_op_backward_full(&(net->bn2));
+    else
+        batch_norm_op_backward_input_only(&(net->bn2));
     free(net->bn2.d_output);
     free(net->bn2.output);
 #ifdef SHOW_OP_TIME
@@ -487,7 +539,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->conv2.d_input = (float *)calloc(net->batchsize * net->conv2.in_units, sizeof(float));
     net->conv2.d_output = net->bn2.d_input;
-    conv_op_backward(&(net->conv2));
+    if (net->trainable.conv2)
+        conv_op_backward_full(&(net->conv2));
+    else
+        conv_op_backward_input_only(&(net->conv2));
     free(net->conv2.d_output);
     free(net->conv2.output);
 #ifdef SHOW_OP_TIME
@@ -519,7 +574,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->bn1.d_input = (float *)calloc(net->batchsize * net->bn1.units, sizeof(float));
     net->bn1.d_output = net->relu1.d_input;
-    batch_norm_op_backward(&(net->bn1));
+    if (net->trainable.bn1)
+        batch_norm_op_backward_full(&(net->bn1));
+    else
+        batch_norm_op_backward_input_only(&(net->bn1));
     free(net->bn1.d_output);
     free(net->bn1.output);
 #ifdef SHOW_OP_TIME
@@ -541,7 +599,10 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
     net->conv1.d_input = (float *)calloc(net->batchsize * net->conv1.in_units, sizeof(float));
     net->conv1.d_output = net->bn1.d_input;
-    conv_op_backward(&(net->conv1));
+    if (net->trainable.conv1)
+        conv_op_backward_full(&(net->conv1));
+    else
+        conv_op_backward_input_only(&(net->conv1));
     free(net->conv1.d_output);
     free(net->conv1.output);
     free(net->conv1.d_input);

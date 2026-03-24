@@ -131,6 +131,11 @@ static void fc_op_backward_range(void *argv)
 
 void fc_op_backward(fc_op *op)
 {
+    fc_op_backward_full(op);
+}
+
+void fc_op_backward_full(fc_op *op)
+{
     short tnum = 8; // number of partitions
     if (op->out_units < tnum) {
         fc_args args;
@@ -149,6 +154,21 @@ void fc_op_backward(fc_op *op)
             args[p].ed_tunits = MIN(args[p].st_tunits+internal, op->out_units);
             if (args[p].st_tunits >= op->out_units) break;
             fc_op_backward_range((void *)(&args[p]));
+        }
+    }
+
+}
+
+void fc_op_backward_input_only(fc_op *op)
+{
+    // Only propagate gradients to previous layer when this layer is frozen.
+    for (int p = 0; p < op->batchsize; p++)
+    {
+        for (int j = 0; j < op->out_units; j++)
+        {
+            register float d_o = op->d_output[p * op->out_units + j];
+            for (int i = 0; i < op->in_units; i++)
+                op->d_input[p * op->in_units + i] += op->weights[i * op->out_units + j] * d_o;
         }
     }
 

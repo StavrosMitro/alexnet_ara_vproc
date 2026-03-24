@@ -267,6 +267,11 @@ static void conv_op_backward_range(void *argv)
 
 void conv_op_backward(conv_op *op)
 {
+    conv_op_backward_full(op);
+}
+
+void conv_op_backward_full(conv_op *op)
+{
     /**
      * conv2d backward
      * 
@@ -301,6 +306,35 @@ void conv_op_backward(conv_op *op)
     }
     free(op->input_col);
 
+}
+
+void conv_op_backward_input_only(conv_op *op)
+{
+    // Only propagate d_input for frozen convolution layers.
+    int oc   = op->out_channels;
+    int ikk  = op->in_channels * op->kernel_size * op->kernel_size;
+    int owoh = op->out_w * op->out_h;
+
+    float *weights_T = (float *)malloc(ikk * oc * sizeof(float));
+    memcpy(weights_T, op->weights, ikk * oc * sizeof(float));
+    matrix_transpose(weights_T, ikk, oc);
+
+    float *d_out_copy = (float *)malloc(oc * owoh * sizeof(float));
+    float *d_x_col = (float *)malloc(ikk * owoh * sizeof(float));
+
+    for (int p = 0; p < op->batchsize; p++)
+    {
+        memcpy(d_out_copy, op->d_output + p * oc * owoh, oc * owoh * sizeof(float));
+        matrix_transpose(d_out_copy, oc, owoh);
+        memset(d_x_col, 0, ikk * owoh * sizeof(float));
+        matrix_multiply(d_out_copy, weights_T, d_x_col, owoh, oc, ikk);
+        col2img(d_x_col, op->d_input + p * op->in_units, op);
+    }
+
+    free(d_out_copy);
+    free(d_x_col);
+    free(weights_T);
+    free(op->input_col);
 }
 
 void calloc_conv_weights(conv_op *op)

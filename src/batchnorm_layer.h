@@ -26,6 +26,8 @@ typedef struct batch_norm_op {
 
 void batch_norm_op_forward(batch_norm_op *op);
 void batch_norm_op_backward(batch_norm_op *op);
+void batch_norm_op_backward_full(batch_norm_op *op);
+void batch_norm_op_backward_input_only(batch_norm_op *op);
 
 void calloc_batchnorm_weights(batch_norm_op *op);
 void free_batchnorm_weights(batch_norm_op *op);

@@ -18,6 +18,8 @@ typedef struct fc_op {
 
 void fc_op_forward(fc_op *op);
 void fc_op_backward(fc_op *op);
+void fc_op_backward_full(fc_op *op);
+void fc_op_backward_input_only(fc_op *op);
 
 inline void calloc_fc_weights(fc_op *op);
 inline void free_fc_weights(fc_op *op);

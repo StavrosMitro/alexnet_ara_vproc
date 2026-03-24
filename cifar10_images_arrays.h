@@ -14,8 +14,8 @@ extern const int cifar10_image_bytes;
 extern const unsigned int cifar10_total_bytes;
 
 extern const unsigned char cifar10_data[];
-extern const unsigned int cifar10_offsets[48001];
-extern const int cifar10_labels[48000];
+extern const unsigned int cifar10_offsets[10001];
+extern const int cifar10_labels[10000];
 
 // Access pattern:
 //   img_ptr = cifar10_data + cifar10_offsets[i];

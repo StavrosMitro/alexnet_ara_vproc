@@ -3,7 +3,7 @@ import struct
 from PIL import Image
 
 # Ρυθμίσεις
-LIST_FILE = "cifar10/images.list"
+LIST_FILE = "cifar10/images10k.list"
 OUT_DATA = "src/cifar10_data.bin"
 OUT_OFFSETS = "src/cifar10_offsets.bin"
 OUT_LABELS = "src/cifar10_labels.bin"

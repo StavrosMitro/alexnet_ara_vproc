@@ -39,11 +39,11 @@ read_sequence = [
 ]
 
 # --- 3. Read the binary file ---
-print("Reading weights.bin...")
+print("Reading weights...")
 try:
-    all_data = np.fromfile('temp2.weights', dtype=np.float32)
+    all_data = np.fromfile('temp_30k_images.weights', dtype=np.float32)
 except FileNotFoundError:
-    print("Error: weights.bin not found!")
+    print("Error: temp_30k_images.weights not found!")
     exit(1)
 
 # --- 4. Process and Generate C Code ---
@@ -52,11 +52,10 @@ print(f"Generating {output_file}...")
 
 with open(output_file, 'w') as f:
     f.write('#include "network.h"\n\n')
-    f.write('#ifdef INFERENCE_MODE\n\n')
     
     current_index = 0
     
-    # Pass 1: Write INFERENCE CONST Arrays
+    # Write Mutable Arrays Initialized with Weights
     for layer in read_sequence:
         f.write(f'// --- {layer["name"].upper()} ---\n')
         
@@ -70,8 +69,8 @@ with open(output_file, 'w') as f:
             b_data = all_data[current_index : current_index + num_b]
             current_index += num_b
             
-            f.write(f'const float {layer["name"]}_weights[{num_w}] = {{ {", ".join([f"{w:.9g}f" for w in w_data])} }};\n')
-            f.write(f'const float {layer["name"]}_bias[{num_b}] = {{ {", ".join([f"{b:.9g}f" for b in b_data])} }};\n\n')
+            f.write(f'float {layer["name"]}_weights[{num_w}] = {{ {", ".join([f"{w:.9g}f" for w in w_data])} }};\n')
+            f.write(f'float {layer["name"]}_bias[{num_b}] = {{ {", ".join([f"{b:.9g}f" for b in b_data])} }};\n\n')
             
         elif layer["type"] == "fc":
             num_w = layer["out"] * layer["in"]
@@ -83,8 +82,8 @@ with open(output_file, 'w') as f:
             b_data = all_data[current_index : current_index + num_b]
             current_index += num_b
             
-            f.write(f'const float {layer["name"]}_weights[{num_w}] = {{ {", ".join([f"{w:.9g}f" for w in w_data])} }};\n')
-            f.write(f'const float {layer["name"]}_bias[{num_b}] = {{ {", ".join([f"{b:.9g}f" for b in b_data])} }};\n\n')
+            f.write(f'float {layer["name"]}_weights[{num_w}] = {{ {", ".join([f"{w:.9g}f" for w in w_data])} }};\n')
+            f.write(f'float {layer["name"]}_bias[{num_b}] = {{ {", ".join([f"{b:.9g}f" for b in b_data])} }};\n\n')
             
         elif layer["type"] == "bn":
             # save_batchnorm_weights in C writes only gamma and beta (2 arrays).
@@ -94,27 +93,8 @@ with open(output_file, 'w') as f:
             gamma_data = all_data[current_index : current_index + units]; current_index += units
             beta_data  = all_data[current_index : current_index + units]; current_index += units
             
-            f.write(f'const float {layer["name"]}_gamma[{units}] = {{ {", ".join([f"{v:.9g}f" for v in gamma_data])} }};\n')
-            f.write(f'const float {layer["name"]}_beta[{units}] = {{ {", ".join([f"{v:.9g}f" for v in beta_data])} }};\n\n')
-
-    f.write('#else // TRAINING MODE\n\n')
-    
-    # Pass 2: Write TRAINING Mutable Arrays
-    for layer in read_sequence:
-        if layer["type"] == "conv":
-            num_w = layer["out"] * layer["in"] * layer["k"] * layer["k"]
-            f.write(f'float {layer["name"]}_weights[{num_w}];\n')
-            f.write(f'float {layer["name"]}_bias[{layer["out"]}];\n')
-        elif layer["type"] == "fc":
-            num_w = layer["out"] * layer["in"]
-            f.write(f'float {layer["name"]}_weights[{num_w}];\n')
-            f.write(f'float {layer["name"]}_bias[{layer["out"]}];\n')
-        elif layer["type"] == "bn":
-            # Only gamma and beta are trainable/saved; avg and var are runtime buffers.
-            f.write(f'float {layer["name"]}_gamma[{layer["units"]}];\n')
-            f.write(f'float {layer["name"]}_beta[{layer["units"]}];\n')
-            
-    f.write('\n#endif\n')
+            f.write(f'float {layer["name"]}_gamma[{units}] = {{ {", ".join([f"{v:.9g}f" for v in gamma_data])} }};\n')
+            f.write(f'float {layer["name"]}_beta[{units}] = {{ {", ".join([f"{v:.9g}f" for v in beta_data])} }};\n\n')
 
 print(f"\nSuccess! Read {current_index} total floats.")
 

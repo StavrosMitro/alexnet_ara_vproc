@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <assert.h>
+#include <stdint.h>
 #include "alexnet.h"
 #include "weights.h"
 #include "image_inference.h"
@@ -502,6 +503,78 @@ void save_alexnet(alexnet *net)
     printf("NOT SAVED WEIGHTS\n");
 }
 
+static uint64_t checksum_f32(const float *arr, size_t n)
+{
+    // FNV-1a on raw float bytes for deterministic run-to-run comparison.
+    const unsigned char *bytes = (const unsigned char *)arr;
+    size_t len = n * sizeof(float);
+    uint64_t hash = 1469598103934665603ULL;
+    for (size_t i = 0; i < len; i++) {
+        hash ^= (uint64_t)bytes[i];
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+static int verify_weight_array_shapes(void)
+{
+    int ok = 1;
+
+    #define CHECK_SHAPE(name, expected) \
+        do { \
+            size_t got = sizeof(name) / sizeof((name)[0]); \
+            size_t exp = (size_t)(expected); \
+            if (got != exp) { \
+                printf("[shape-error] %s: got=%zu expected=%zu\\n", #name, got, exp); \
+                ok = 0; \
+            } \
+        } while (0)
+
+    CHECK_SHAPE(conv1_weights, C1_CHANNELS * IN_CHANNELS * C1_KERNEL_L * C1_KERNEL_L);
+    CHECK_SHAPE(conv1_bias, C1_CHANNELS);
+    CHECK_SHAPE(conv2_weights, C2_CHANNELS * C1_CHANNELS * C2_KERNEL_L * C2_KERNEL_L);
+    CHECK_SHAPE(conv2_bias, C2_CHANNELS);
+    CHECK_SHAPE(conv3_weights, C3_CHANNELS * C2_CHANNELS * C3_KERNEL_L * C3_KERNEL_L);
+    CHECK_SHAPE(conv3_bias, C3_CHANNELS);
+    CHECK_SHAPE(conv4_weights, C4_CHANNELS * C3_CHANNELS * C4_KERNEL_L * C4_KERNEL_L);
+    CHECK_SHAPE(conv4_bias, C4_CHANNELS);
+    CHECK_SHAPE(conv5_weights, C5_CHANNELS * C4_CHANNELS * C5_KERNEL_L * C5_KERNEL_L);
+    CHECK_SHAPE(conv5_bias, C5_CHANNELS);
+
+    CHECK_SHAPE(fc1_weights, C5_CHANNELS * FC6_LAYER * POOLING5_L * POOLING5_L);
+    CHECK_SHAPE(fc1_bias, FC6_LAYER);
+    CHECK_SHAPE(fc2_weights, FC6_LAYER * FC7_LAYER);
+    CHECK_SHAPE(fc2_bias, FC7_LAYER);
+    CHECK_SHAPE(fc3_weights, FC7_LAYER * OUT_LAYER);
+    CHECK_SHAPE(fc3_bias, OUT_LAYER);
+
+    CHECK_SHAPE(bn1_gamma, C1_CHANNELS);
+    CHECK_SHAPE(bn1_beta, C1_CHANNELS);
+    CHECK_SHAPE(bn2_gamma, C2_CHANNELS);
+    CHECK_SHAPE(bn2_beta, C2_CHANNELS);
+    CHECK_SHAPE(bn3_gamma, C3_CHANNELS);
+    CHECK_SHAPE(bn3_beta, C3_CHANNELS);
+    CHECK_SHAPE(bn4_gamma, C4_CHANNELS);
+    CHECK_SHAPE(bn4_beta, C4_CHANNELS);
+    CHECK_SHAPE(bn5_gamma, C5_CHANNELS);
+    CHECK_SHAPE(bn5_beta, C5_CHANNELS);
+
+    #undef CHECK_SHAPE
+    return ok;
+}
+
+static void print_weight_checksums(void)
+{
+    printf("Weight checksums (FNV1a64):\n");
+    printf("  conv1_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv1_weights, sizeof(conv1_weights)/sizeof(conv1_weights[0])));
+    printf("  conv4_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv4_weights, sizeof(conv4_weights)/sizeof(conv4_weights[0])));
+    printf("  conv5_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv5_weights, sizeof(conv5_weights)/sizeof(conv5_weights[0])));
+    printf("  fc2_weights:   0x%016llx\n", (unsigned long long)checksum_f32(fc2_weights, sizeof(fc2_weights)/sizeof(fc2_weights[0])));
+    printf("  fc3_weights:   0x%016llx\n", (unsigned long long)checksum_f32(fc3_weights, sizeof(fc3_weights)/sizeof(fc3_weights[0])));
+    printf("  bn4_gamma:     0x%016llx\n", (unsigned long long)checksum_f32(bn4_gamma, sizeof(bn4_gamma)/sizeof(bn4_gamma[0])));
+    printf("  bn5_gamma:     0x%016llx\n", (unsigned long long)checksum_f32(bn5_gamma, sizeof(bn5_gamma)/sizeof(bn5_gamma[0])));
+}
+
 //
 // load trainable weights of network
 //
@@ -538,6 +611,13 @@ void load_alexnet(alexnet *net)
      * Bind the network's layers directly to the global SRAM arrays
      */
      
+    if (!verify_weight_array_shapes()) {
+        printf("Fatal: weight array shape mismatch detected.\n");
+        exit(1);
+    }
+
+    print_weight_checksums();
+
     // Convolutions
     load_conv_weights(&(net->conv1), conv1_weights, conv1_bias);
     load_conv_weights(&(net->conv2), conv2_weights, conv2_bias);
@@ -578,6 +658,30 @@ void alexnet_set_all_trainable(alexnet *net, short trainable)
     net->trainable.fc1 = trainable;
     net->trainable.fc2 = trainable;
     net->trainable.fc3 = trainable;
+}
+
+static void print_trainable_layers(const alexnet *net)
+{
+    int enabled = 0;
+
+    printf("Trainable layers:\n");
+    printf("  conv1: %d\n", net->trainable.conv1); enabled += net->trainable.conv1 ? 1 : 0;
+    printf("  conv2: %d\n", net->trainable.conv2); enabled += net->trainable.conv2 ? 1 : 0;
+    printf("  conv3: %d\n", net->trainable.conv3); enabled += net->trainable.conv3 ? 1 : 0;
+    printf("  conv4: %d\n", net->trainable.conv4); enabled += net->trainable.conv4 ? 1 : 0;
+    printf("  conv5: %d\n", net->trainable.conv5); enabled += net->trainable.conv5 ? 1 : 0;
+
+    printf("  bn1: %d\n", net->trainable.bn1); enabled += net->trainable.bn1 ? 1 : 0;
+    printf("  bn2: %d\n", net->trainable.bn2); enabled += net->trainable.bn2 ? 1 : 0;
+    printf("  bn3: %d\n", net->trainable.bn3); enabled += net->trainable.bn3 ? 1 : 0;
+    printf("  bn4: %d\n", net->trainable.bn4); enabled += net->trainable.bn4 ? 1 : 0;
+    printf("  bn5: %d\n", net->trainable.bn5); enabled += net->trainable.bn5 ? 1 : 0;
+
+    printf("  fc1: %d\n", net->trainable.fc1); enabled += net->trainable.fc1 ? 1 : 0;
+    printf("  fc2: %d\n", net->trainable.fc2); enabled += net->trainable.fc2 ? 1 : 0;
+    printf("  fc3: %d\n", net->trainable.fc3); enabled += net->trainable.fc3 ? 1 : 0;
+
+    printf("Total trainable layers: %d/13\n", enabled);
 }
 
 void setup_alexnet(alexnet *net, short batchsize)
@@ -844,10 +948,11 @@ int main(void)
 
     /* Train only selected layers: conv4, conv5, fc2, fc3 */
     alexnet_set_all_trainable(&net, 0);
-    net.trainable.conv4 = 1;
+    // net.trainable.conv4 = 1;
     net.trainable.conv5 = 1;
-    net.trainable.fc2 = 1;
+    // net.trainable.fc2 = 1;
     net.trainable.fc3 = 1;
+    print_trainable_layers(&net);
 
     alexnet_train(&net, ALEXNET_EPOCHS);
     free_alexnet(&net);

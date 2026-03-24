@@ -100,6 +100,11 @@ void batch_norm_op_forward(batch_norm_op *op)
 
 void batch_norm_op_backward(batch_norm_op *op)
 {
+    batch_norm_op_backward_full(op);
+}
+
+void batch_norm_op_backward_full(batch_norm_op *op)
+{
     int channels = op->channels;
     int spatial_size = op->spatial_size;
     int total_elements = op->batchsize * channels * spatial_size;
@@ -141,6 +146,65 @@ void batch_norm_op_backward(batch_norm_op *op)
     float *S2 = (float*)calloc(channels, sizeof(float));
 
     offset = 0;
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < channels; c++) {
+            for (int s = 0; s < spatial_size; s++) {
+                dxnorm[offset] = op->d_output[offset] * op->gamma[c];
+                offset++;
+            }
+        }
+    }
+
+    offset = 0;
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < channels; c++) {
+            for (int s = 0; s < spatial_size; s++) {
+                float dxn = dxnorm[offset];
+                float xn = op->x_norm[offset];
+                S1[c] += dxn;
+                S2[c] += dxn * xn;
+                offset++;
+            }
+        }
+    }
+
+    offset = 0;
+    for (int n = 0; n < op->batchsize; n++) {
+        for (int c = 0; c < channels; c++) {
+            float inv_std = 1.0f / sqrtf(op->var[c] + EPSILON);
+            float s1_c = S1[c];
+            float s2_c = S2[c];
+            for (int s = 0; s < spatial_size; s++) {
+                float dxn = dxnorm[offset];
+                float xn = op->x_norm[offset];
+                float term = (s1_c + xn * s2_c) / M;
+                op->d_input[offset] = inv_std * (dxn - term);
+                offset++;
+            }
+        }
+    }
+
+    free(dxnorm);
+    free(S1);
+    free(S2);
+    free(op->var);
+    free(op->x_norm);
+    free(op->avg);
+}
+
+void batch_norm_op_backward_input_only(batch_norm_op *op)
+{
+    int channels = op->channels;
+    int spatial_size = op->spatial_size;
+    int total_elements = op->batchsize * channels * spatial_size;
+    float M = (float)(op->batchsize * spatial_size);
+
+    // Only compute d_input for frozen batchnorm layers.
+    float *dxnorm = (float*)malloc(total_elements * sizeof(float));
+    float *S1 = (float*)calloc(channels, sizeof(float));
+    float *S2 = (float*)calloc(channels, sizeof(float));
+
+    int offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
         for (int c = 0; c < channels; c++) {
             for (int s = 0; s < spatial_size; s++) {
