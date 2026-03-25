@@ -10,6 +10,35 @@
 #include "matrix.h"
 #define MIN(a,b) (((a) < (b)) ? (a) : (b))
 
+static float conv1_xcol_scratch[32 * 32 * (3 * 3 * 3)];
+static float conv2_xcol_scratch[16 * 16 * (64 * 3 * 3)];
+static float conv3_xcol_scratch[8 * 8 * (128 * 3 * 3)];
+static float conv4_xcol_scratch[8 * 8 * (256 * 3 * 3)];
+static float conv5_input_col_full[CONV5_INPUT_COL_SIZE];
+
+static float conv_t_input_col_scratch[CONV_MAX_T_INPUT_COL];
+static float conv_t_dweights_scratch[CONV_MAX_T_DWEIGHTS];
+static float conv_weights_t_scratch[CONV_MAX_IKK * CONV_MAX_OC];
+static float conv_d_out_copy_scratch[CONV_MAX_DOCOPY];
+static float conv_d_x_col_scratch[CONV_MAX_DXCOL];
+
+static float *conv_forward_xcol_ptr(conv_op *op, short batch_id)
+{
+    int col_size_per_image = (op->in_channels * op->kernel_size * op->kernel_size) * (op->out_w * op->out_h);
+    if (op->layer_id == 5)
+        return op->input_col + batch_id * col_size_per_image;
+
+    switch (op->layer_id) {
+        case 1: return conv1_xcol_scratch;
+        case 2: return conv2_xcol_scratch;
+        case 3: return conv3_xcol_scratch;
+        case 4: return conv4_xcol_scratch;
+        default:
+            printf("Error: invalid conv layer_id=%d\n", op->layer_id);
+            exit(1);
+    }
+}
+
 
 typedef struct conv_args{
     conv_op *op;
@@ -75,8 +104,7 @@ static void conv_op_forward_single(void *argv)
      * */
     conv_args cp;
     memcpy(&cp, (conv_args *)argv, sizeof(conv_args));
-    int col_size_per_image = (cp.op->in_channels * cp.op->kernel_size * cp.op->kernel_size) * (cp.op->out_w * cp.op->out_h);
-    float *x_col = cp.op->input_col + cp.batch_id * col_size_per_image;
+    float *x_col = conv_forward_xcol_ptr(cp.op, cp.batch_id);
     // float *x_col    = cp.op->input_col + cp.batch_id * cp.op->in_units; i changed it...
     float *t_input  = cp.op->input + cp.batch_id * cp.op->in_units; //take the image that is for the image that your thread uses
     float *t_output = cp.op->output + cp.batch_id * cp.op->out_units; // store the output of the convolution in the right, channel
@@ -132,7 +160,18 @@ void conv_op_forward(conv_op *op)
      * Output:
      *      op->output
      * */
-    op->input_col = (float *)calloc((op->batchsize)*(op->in_channels * op->kernel_size* op->kernel_size)*(op->out_w * op->out_h), sizeof(float));
+    if (op->layer_id == 5) {
+        if (op->batchsize > ALEXNET_STATIC_MAX_BATCH) {
+            printf("Error: conv5 batchsize %d exceeds static max %d\n", op->batchsize, ALEXNET_STATIC_MAX_BATCH);
+            exit(1);
+        }
+        op->input_col = conv5_input_col_full;
+        memset(op->input_col, 0,
+               (size_t)op->batchsize * (size_t)(op->in_channels * op->kernel_size * op->kernel_size) *
+               (size_t)(op->out_w * op->out_h) * sizeof(float));
+    } else {
+        op->input_col = NULL;
+    }
     conv_args args[op->batchsize+1]; //each image in the batch has its own struct
     for (int p = 0; p < op->batchsize; p++)
     {
@@ -202,8 +241,8 @@ static void conv_op_backward_range(void *argv)
 
     // calculate delta_weights using per-sample d_output
     short internal     = args.ed_tunits - args.st_tunits; //workload of the thread in this function
-    float *t_input_col = (float *)malloc( owoh * internal * sizeof(float)); 
-    float *t_d_weights = (float *)malloc( oc * internal * sizeof(float));
+    float *t_input_col = conv_t_input_col_scratch;
+    float *t_d_weights = conv_t_dweights_scratch;
     for (int p = 0; p < args.op->batchsize; p++)
     {
         for (int j = 0; j < owoh; j++)
@@ -223,9 +262,6 @@ static void conv_op_backward_range(void *argv)
                 args.op->d_weights[(args.st_tunits + i) * oc + j] += t_d_weights[j*internal + i] / args.op->batchsize; 
         }
     }
-    free(t_d_weights);
-    free(t_input_col);
-
     if (args.st_tunits == 0 )
     {
         // calculate delta_bias averaged across batch
@@ -239,12 +275,12 @@ static void conv_op_backward_range(void *argv)
         }
 
         // calculate delta_input per sample
-        float *weights_T = (float *)malloc(ikk * oc * sizeof(float));
+        float *weights_T = conv_weights_t_scratch;
         memcpy(weights_T, args.op->weights, ikk * oc * sizeof(float));
         matrix_transpose(weights_T, ikk, oc);
 
-        float *d_out_copy = (float *)malloc(oc * owoh * sizeof(float));
-        float *d_x_col = (float *)malloc(ikk * owoh * sizeof(float));
+        float *d_out_copy = conv_d_out_copy_scratch;
+        float *d_x_col = conv_d_x_col_scratch;
 
         for (int p = 0; p < args.op->batchsize; p++)
         {
@@ -258,9 +294,6 @@ static void conv_op_backward_range(void *argv)
             col2img(d_x_col, args.op->d_input + p * args.op->in_units, args.op);
         }
 
-        free(d_out_copy);
-        free(d_x_col);
-        free(weights_T);
     }
     return;
 }
@@ -304,7 +337,7 @@ void conv_op_backward_full(conv_op *op)
             conv_op_backward_range((void *)(&args[p]));
         }
     }
-    free(op->input_col);
+    op->input_col = NULL;
 
 }
 
@@ -315,12 +348,12 @@ void conv_op_backward_input_only(conv_op *op)
     int ikk  = op->in_channels * op->kernel_size * op->kernel_size;
     int owoh = op->out_w * op->out_h;
 
-    float *weights_T = (float *)malloc(ikk * oc * sizeof(float));
+    float *weights_T = conv_weights_t_scratch;
     memcpy(weights_T, op->weights, ikk * oc * sizeof(float));
     matrix_transpose(weights_T, ikk, oc);
 
-    float *d_out_copy = (float *)malloc(oc * owoh * sizeof(float));
-    float *d_x_col = (float *)malloc(ikk * owoh * sizeof(float));
+    float *d_out_copy = conv_d_out_copy_scratch;
+    float *d_x_col = conv_d_x_col_scratch;
 
     for (int p = 0; p < op->batchsize; p++)
     {
@@ -331,34 +364,33 @@ void conv_op_backward_input_only(conv_op *op)
         col2img(d_x_col, op->d_input + p * op->in_units, op);
     }
 
-    free(d_out_copy);
-    free(d_x_col);
-    free(weights_T);
-    free(op->input_col);
+    op->input_col = NULL;
 }
 
 void calloc_conv_weights(conv_op *op)
 {
-    op->weights = (float *)calloc(op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, sizeof(float));
-    op->bias    = (float *)calloc(op->out_channels, sizeof(float));
+    if (op->weights)
+        memset(op->weights, 0, (size_t)op->out_channels * op->in_channels * op->kernel_size * op->kernel_size * sizeof(float));
+    if (op->bias)
+        memset(op->bias, 0, (size_t)op->out_channels * sizeof(float));
 }
 
 void free_conv_weights(conv_op *op)
 {
-    free(op->weights);
-    free(op->bias);
+    (void)op;
 }
 
 void calloc_conv_dweights(conv_op *op)
 {
-    op->d_weights = (float *)calloc(op->out_channels * op->in_channels * op->kernel_size * op->kernel_size, sizeof(float));
-    op->d_bias    = (float *)calloc(op->out_channels, sizeof(float));
+    if (op->d_weights)
+        memset(op->d_weights, 0, (size_t)op->out_channels * op->in_channels * op->kernel_size * op->kernel_size * sizeof(float));
+    if (op->d_bias)
+        memset(op->d_bias, 0, (size_t)op->out_channels * sizeof(float));
 }
 
 void free_conv_dweights(conv_op *op)
 {
-    free(op->d_weights);
-    free(op->d_bias);
+    (void)op;
 }
 
 void save_conv_weights(conv_op *op)

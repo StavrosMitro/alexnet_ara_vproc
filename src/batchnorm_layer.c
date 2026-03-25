@@ -9,6 +9,60 @@
 #include <string.h>
 #include "batchnorm_layer.h"
 
+float bn1_avg_buf[BN1_CHANNELS];
+float bn2_avg_buf[BN2_CHANNELS];
+float bn3_avg_buf[BN3_CHANNELS];
+float bn4_avg_buf[BN4_CHANNELS];
+float bn5_avg_buf[BN5_CHANNELS];
+
+float bn1_var_buf[BN1_CHANNELS];
+float bn2_var_buf[BN2_CHANNELS];
+float bn3_var_buf[BN3_CHANNELS];
+float bn4_var_buf[BN4_CHANNELS];
+float bn5_var_buf[BN5_CHANNELS];
+
+float bn1_x_norm_buf[ALEXNET_STATIC_MAX_BATCH * BN1_UNITS];
+float bn2_x_norm_buf[ALEXNET_STATIC_MAX_BATCH * BN2_UNITS];
+float bn3_x_norm_buf[ALEXNET_STATIC_MAX_BATCH * BN3_UNITS];
+float bn4_x_norm_buf[ALEXNET_STATIC_MAX_BATCH * BN4_UNITS];
+float bn5_x_norm_buf[ALEXNET_STATIC_MAX_BATCH * BN5_UNITS];
+
+float bn_dxnorm_scratch[ALEXNET_STATIC_MAX_BATCH * BN3_UNITS];
+
+static void bind_bn_layer_buffers(batch_norm_op *op)
+{
+    switch (op->layer_id) {
+        case 1:
+            op->avg = bn1_avg_buf;
+            op->var = bn1_var_buf;
+            op->x_norm = bn1_x_norm_buf;
+            break;
+        case 2:
+            op->avg = bn2_avg_buf;
+            op->var = bn2_var_buf;
+            op->x_norm = bn2_x_norm_buf;
+            break;
+        case 3:
+            op->avg = bn3_avg_buf;
+            op->var = bn3_var_buf;
+            op->x_norm = bn3_x_norm_buf;
+            break;
+        case 4:
+            op->avg = bn4_avg_buf;
+            op->var = bn4_var_buf;
+            op->x_norm = bn4_x_norm_buf;
+            break;
+        case 5:
+            op->avg = bn5_avg_buf;
+            op->var = bn5_var_buf;
+            op->x_norm = bn5_x_norm_buf;
+            break;
+        default:
+            printf("Error: invalid batchnorm layer_id=%d\n", op->layer_id);
+            exit(1);
+    }
+}
+
 
 /*
 
@@ -37,9 +91,13 @@ void batch_norm_op_forward(batch_norm_op *op)
     register float *input  = op->input;
     register float *output = op->output;
 
-    op->avg    = (float *)calloc(op->channels, sizeof(float));
-    op->var    = (float *)calloc(op->channels, sizeof(float));
-    op->x_norm = (float *)malloc(op->batchsize * (op->units) * sizeof(float));
+    bind_bn_layer_buffers(op);
+    if (op->batchsize > ALEXNET_STATIC_MAX_BATCH) {
+        printf("Error: BN batchsize %d exceeds static max %d\n", op->batchsize, ALEXNET_STATIC_MAX_BATCH);
+        exit(1);
+    }
+    memset(op->avg, 0, (size_t)op->channels * sizeof(float));
+    memset(op->var, 0, (size_t)op->channels * sizeof(float));
 
     register int i, p, c;
 
@@ -74,10 +132,6 @@ void batch_norm_op_forward(batch_norm_op *op)
     for (c = 0; c < op->channels; c++)
         op->var[c] *= factor;
 
-    register float *gamma = op->gamma;
-    register float *beta = op->beta;
-
-
     offset = 0;
     register float inv_std;
 
@@ -92,9 +146,6 @@ void batch_norm_op_forward(batch_norm_op *op)
             }
         }
     }
-
-    // free(op->avg);
-    //where to free in inference? memory leak
 }
 
 
@@ -141,9 +192,9 @@ void batch_norm_op_backward_full(batch_norm_op *op)
         op->d_beta[c] /= M;
 
     // calculate d_input (per-sample)
-    float *dxnorm = (float*)malloc(total_elements * sizeof(float));
-    float *S1 = (float*)calloc(channels, sizeof(float));
-    float *S2 = (float*)calloc(channels, sizeof(float));
+    float *dxnorm = bn_dxnorm_scratch;
+    float S1[BN3_CHANNELS] = {0};
+    float S2[BN3_CHANNELS] = {0};
 
     offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
@@ -184,12 +235,7 @@ void batch_norm_op_backward_full(batch_norm_op *op)
         }
     }
 
-    free(dxnorm);
-    free(S1);
-    free(S2);
-    free(op->var);
-    free(op->x_norm);
-    free(op->avg);
+    (void)dxnorm;
 }
 
 void batch_norm_op_backward_input_only(batch_norm_op *op)
@@ -200,9 +246,9 @@ void batch_norm_op_backward_input_only(batch_norm_op *op)
     float M = (float)(op->batchsize * spatial_size);
 
     // Only compute d_input for frozen batchnorm layers.
-    float *dxnorm = (float*)malloc(total_elements * sizeof(float));
-    float *S1 = (float*)calloc(channels, sizeof(float));
-    float *S2 = (float*)calloc(channels, sizeof(float));
+    float *dxnorm = bn_dxnorm_scratch;
+    float S1[BN3_CHANNELS] = {0};
+    float S2[BN3_CHANNELS] = {0};
 
     int offset = 0;
     for (int n = 0; n < op->batchsize; n++) {
@@ -243,37 +289,34 @@ void batch_norm_op_backward_input_only(batch_norm_op *op)
         }
     }
 
-    free(dxnorm);
-    free(S1);
-    free(S2);
-    free(op->var);
-    free(op->x_norm);
-    free(op->avg);
+    (void)dxnorm;
 }
 
 
 void calloc_batchnorm_weights(batch_norm_op *op)
 {
-    op->gamma = (float *)calloc(op->channels, sizeof(float));
-    op->beta  = (float *)calloc(op->channels, sizeof(float));
+    if (op->gamma)
+        memset(op->gamma, 0, (size_t)op->channels * sizeof(float));
+    if (op->beta)
+        memset(op->beta, 0, (size_t)op->channels * sizeof(float));
 }
 
 void free_batchnorm_weights(batch_norm_op *op)
 {
-    free(op->gamma);
-    free(op->beta);
+    (void)op;
 }
 
 void calloc_batchnorm_dweights(batch_norm_op *op)
 {
-    op->d_gamma = (float *)calloc(op->channels, sizeof(float));
-    op->d_beta  = (float *)calloc(op->channels, sizeof(float));
+    if (op->d_gamma)
+        memset(op->d_gamma, 0, (size_t)op->channels * sizeof(float));
+    if (op->d_beta)
+        memset(op->d_beta, 0, (size_t)op->channels * sizeof(float));
 }
 
 void free_batchnorm_dweights(batch_norm_op *op)
 {
-    free(op->d_gamma);
-    free(op->d_beta);
+    (void)op;
 }
 
 void save_batchnorm_weights(batch_norm_op *op)

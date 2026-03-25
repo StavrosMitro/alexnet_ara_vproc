@@ -153,6 +153,8 @@ int argmax(float *arr, int n);
 
 void malloc_alexnet(alexnet *net);
 void free_alexnet(alexnet *net);
+void bind_alexnet_static_memory(alexnet *net);
+void release_alexnet_static_memory(alexnet *net);
 void alexnet_set_all_trainable(alexnet *net, short trainable);
 
 void set_alexnet(alexnet *net, short batchsize, char *weights_path);

@@ -5,6 +5,13 @@
 //
 // #include <stdlib.h>
 
+#ifndef ALEXNET_STATIC_MAX_BATCH
+#define ALEXNET_STATIC_MAX_BATCH 400
+#endif
+
+#define FC_MAX_IN_UNITS 2048
+#define FC_MAX_INTERNAL 64
+
 typedef struct fc_op {
     float *input;   float *d_input;
     float *output;  float *d_output;
@@ -13,6 +20,7 @@ typedef struct fc_op {
     int in_units, out_units;
 
     short batchsize;
+    short layer_id;
 } fc_op;
 
 

@@ -12,6 +12,81 @@
 #include "image_inference.h"
 #include "cifar10_dataset.h"
 
+#ifndef ALEXNET_STATIC_MAX_BATCH
+#ifdef ALEXNET_BATCHSIZE
+#define ALEXNET_STATIC_MAX_BATCH ALEXNET_BATCHSIZE
+#else
+#define ALEXNET_STATIC_MAX_BATCH 400
+#endif
+#endif
+
+static int metrics_totPred[OUT_LAYER];
+static int metrics_totLabel[OUT_LAYER];
+static int metrics_TP[OUT_LAYER];
+
+static float act_conv1[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * FEATURE1_L * FEATURE1_L];
+static float act_bn1[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * FEATURE1_L * FEATURE1_L];
+static float act_relu1[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * FEATURE1_L * FEATURE1_L];
+static float act_mp1[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * POOLING1_L * POOLING1_L];
+
+static float act_conv2[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * FEATURE2_L * FEATURE2_L];
+static float act_bn2[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * FEATURE2_L * FEATURE2_L];
+static float act_relu2[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * FEATURE2_L * FEATURE2_L];
+static float act_mp2[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * POOLING2_L * POOLING2_L];
+
+static float act_conv3[ALEXNET_STATIC_MAX_BATCH * C3_CHANNELS * FEATURE3_L * FEATURE3_L];
+static float act_bn3[ALEXNET_STATIC_MAX_BATCH * C3_CHANNELS * FEATURE3_L * FEATURE3_L];
+static float act_relu3[ALEXNET_STATIC_MAX_BATCH * C3_CHANNELS * FEATURE3_L * FEATURE3_L];
+
+static float act_conv4[ALEXNET_STATIC_MAX_BATCH * C4_CHANNELS * FEATURE4_L * FEATURE4_L];
+static float act_bn4[ALEXNET_STATIC_MAX_BATCH * C4_CHANNELS * FEATURE4_L * FEATURE4_L];
+static float act_relu4[ALEXNET_STATIC_MAX_BATCH * C4_CHANNELS * FEATURE4_L * FEATURE4_L];
+
+static float act_conv5[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * FEATURE5_L * FEATURE5_L];
+static float act_bn5[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * FEATURE5_L * FEATURE5_L];
+static float act_relu5[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * FEATURE5_L * FEATURE5_L];
+static float act_mp5[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * POOLING5_L * POOLING5_L];
+
+static float act_fc1[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
+static float act_relu6[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
+static float act_fc2[ALEXNET_STATIC_MAX_BATCH * FC7_LAYER];
+static float act_relu7[ALEXNET_STATIC_MAX_BATCH * FC7_LAYER];
+static float act_fc3[ALEXNET_STATIC_MAX_BATCH * OUT_LAYER];
+
+static float param_conv1_w[C1_CHANNELS * IN_CHANNELS * C1_KERNEL_L * C1_KERNEL_L];
+static float param_conv2_w[C2_CHANNELS * C1_CHANNELS * C2_KERNEL_L * C2_KERNEL_L];
+static float param_conv3_w[C3_CHANNELS * C2_CHANNELS * C3_KERNEL_L * C3_KERNEL_L];
+static float param_conv4_w[C4_CHANNELS * C3_CHANNELS * C4_KERNEL_L * C4_KERNEL_L];
+static float param_conv5_w[C5_CHANNELS * C4_CHANNELS * C5_KERNEL_L * C5_KERNEL_L];
+static float param_fc1_w[C5_CHANNELS * POOLING5_L * POOLING5_L * FC6_LAYER];
+static float param_fc2_w[FC6_LAYER * FC7_LAYER];
+static float param_fc3_w[FC7_LAYER * OUT_LAYER];
+
+static float param_conv1_b[C1_CHANNELS];
+static float param_conv2_b[C2_CHANNELS];
+static float param_conv3_b[C3_CHANNELS];
+static float param_conv4_b[C4_CHANNELS];
+static float param_conv5_b[C5_CHANNELS];
+static float param_fc1_b[FC6_LAYER];
+static float param_fc2_b[FC7_LAYER];
+static float param_fc3_b[OUT_LAYER];
+
+static float param_bn1_gamma[C1_CHANNELS];
+static float param_bn2_gamma[C2_CHANNELS];
+static float param_bn3_gamma[C3_CHANNELS];
+static float param_bn4_gamma[C4_CHANNELS];
+static float param_bn5_gamma[C5_CHANNELS];
+static float param_bn1_beta[C1_CHANNELS];
+static float param_bn2_beta[C2_CHANNELS];
+static float param_bn3_beta[C3_CHANNELS];
+static float param_bn4_beta[C4_CHANNELS];
+static float param_bn5_beta[C5_CHANNELS];
+
+static void zero_f32(float *buf, int n)
+{
+    memset(buf, 0, (size_t)n * sizeof(float));
+}
+
 void __libc_init_array(void) {}
 void __libc_fini_array(void) {}
 
@@ -31,12 +106,17 @@ void metrics(float *ret, int *preds, int *labels,
      *      ret     
      * */
 
-    int *totPred  = (int *)malloc(classes * sizeof(int)),
-        *totLabel = (int *)malloc(classes * sizeof(int)),
-        *TP       = (int *)malloc(classes * sizeof(int));
-    memset(totPred, 0, classes * sizeof(int));
-    memset(totLabel, 0, classes * sizeof(int));
-    memset(TP, 0, classes * sizeof(int));
+    if (classes > OUT_LAYER || classes <= 0) {
+        *ret = 0.0f;
+        return;
+    }
+
+    int *totPred  = metrics_totPred;
+    int *totLabel = metrics_totLabel;
+    int *TP       = metrics_TP;
+    memset(totPred, 0, (size_t)classes * sizeof(int));
+    memset(totLabel, 0, (size_t)classes * sizeof(int));
+    memset(TP, 0, (size_t)classes * sizeof(int));
 
     for (int p = 0; p < totNum; p++)
     {
@@ -48,7 +128,7 @@ void metrics(float *ret, int *preds, int *labels,
         }
     }
 
-    int tmp_a=0, tmp_b=0;
+    int tmp_a=0;
     for (int p =0 ; p < classes; p++)
     {
         tmp_a += TP[p];
@@ -58,9 +138,6 @@ void metrics(float *ret, int *preds, int *labels,
     if (type == METRIC_ACCURACY)
     {
         *ret = accuracy;
-        free(totPred);
-        free(totLabel);
-        free(TP);
         return;
     }
 
@@ -76,9 +153,6 @@ void metrics(float *ret, int *preds, int *labels,
     if (type == METRIC_PRECISION)
     {
         *ret = macro_p;
-        free(totPred);
-        free(totLabel);
-        free(TP);
         return;
     }
 
@@ -94,24 +168,14 @@ void metrics(float *ret, int *preds, int *labels,
     if (type == METRIC_RECALL)
     {
         *ret = macro_r;
-        free(totPred);
-        free(totLabel);
-        free(TP);
         return;
     }
 
     if (type == METRIC_F1SCORE)
     {
         *ret = 2*macro_p*macro_r / (macro_p+macro_r);
-        free(totPred);
-        free(totLabel);
-        free(TP);
         return;
     }
-
-    free(totPred);
-    free(totLabel);
-    free(TP);
 }
 
 int argmax(float *arr, int n)
@@ -150,13 +214,19 @@ int argmax(float *arr, int n)
 
 void forward_alexnet(alexnet *net)
 {
+    if (net->batchsize > ALEXNET_STATIC_MAX_BATCH) {
+        printf("Error: batchsize %d exceeds static max batch %d\n", net->batchsize, ALEXNET_STATIC_MAX_BATCH);
+        exit(1);
+    }
+
     net->conv1.input = net->input;
 
     //printf(">>>>>>>>>>>>>>>>>>conv1>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
 #endif
     printf("%d\n", net->batchsize);
-    net->conv1.output = (float *)calloc(net->batchsize * net->conv1.out_units, sizeof(float));
+    net->conv1.output = act_conv1;
+    zero_f32(net->conv1.output, net->batchsize * net->conv1.out_units);
     conv_op_forward(&(net->conv1));
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
@@ -167,7 +237,7 @@ void forward_alexnet(alexnet *net)
 #ifdef SHOW_OP_TIME
 #endif
     printf("%d\n", net->batchsize);
-    net->bn1.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn1.units);
+    net->bn1.output = act_bn1;
     net->bn1.input = net->conv1.output;
     batch_norm_op_forward(&(net->bn1));
 #ifdef SHOW_OP_TIME
@@ -176,18 +246,19 @@ void forward_alexnet(alexnet *net)
     printf(" forward (&(net->bn1)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu1.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu1.units);
+    net->relu1.output = act_relu1;
     net->relu1.input = net->bn1.output;
     relu_op_forward(&(net->relu1));
 
-    net->mp1.output = (float *)malloc(net->batchsize * sizeof(float) * net->mp1.out_units);
+    net->mp1.output = act_mp1;
     net->mp1.input = net->relu1.output;
     max_pooling_op_forward(&(net->mp1));
 
     //printf(">>>>>>>>>>>>>>>>>>conv2>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv2.output = (float *)calloc(net->batchsize * net->conv2.out_units, sizeof(float));
+    net->conv2.output = act_conv2;
+    zero_f32(net->conv2.output, net->batchsize * net->conv2.out_units);
     net->conv2.input = net->mp1.output;
     conv_op_forward(&(net->conv2));
 #ifdef SHOW_OP_TIME
@@ -198,7 +269,7 @@ void forward_alexnet(alexnet *net)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn2.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn2.units);
+    net->bn2.output = act_bn2;
     net->bn2.input = net->conv2.output;
     batch_norm_op_forward(&(net->bn2));
 #ifdef SHOW_OP_TIME
@@ -207,18 +278,19 @@ void forward_alexnet(alexnet *net)
     printf(" forward (&(net->bn2)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu2.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu2.units);
+    net->relu2.output = act_relu2;
     net->relu2.input = net->bn2.output;
     relu_op_forward(&(net->relu2));
 
-    net->mp2.output = (float *)malloc(net->batchsize * sizeof(float) * net->mp2.out_units);
+    net->mp2.output = act_mp2;
     net->mp2.input = net->relu2.output;
     max_pooling_op_forward(&(net->mp2));
 
 #ifdef SHOW_OP_TIME
 #endif
     //printf(">>>>>>>>>>>>>>>>>>conv3>>>>>>>>>>>>>>>>>>>>>>>>> \n");
-    net->conv3.output = (float *)calloc(net->batchsize * net->conv3.out_units, sizeof(float));
+    net->conv3.output = act_conv3;
+    zero_f32(net->conv3.output, net->batchsize * net->conv3.out_units);
     net->conv3.input = net->mp2.output;
     conv_op_forward(&(net->conv3));
 #ifdef SHOW_OP_TIME
@@ -229,7 +301,7 @@ void forward_alexnet(alexnet *net)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn3.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn3.units);
+    net->bn3.output = act_bn3;
     net->bn3.input = net->conv3.output;
     batch_norm_op_forward(&(net->bn3));
 #ifdef SHOW_OP_TIME
@@ -238,14 +310,15 @@ void forward_alexnet(alexnet *net)
     printf(" forward (&(net->bn3)); duration: %.4fs \n", duration);
 #endif
 
-    net->relu3.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu3.units);
+    net->relu3.output = act_relu3;
     net->relu3.input = net->bn3.output;
     relu_op_forward(&(net->relu3));
 
     //printf(">>>>>>>>>>>>>>>>>>conv4>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv4.output = (float *)calloc(net->batchsize * net->conv4.out_units, sizeof(float));
+    net->conv4.output = act_conv4;
+    zero_f32(net->conv4.output, net->batchsize * net->conv4.out_units);
     net->conv4.input = net->relu3.output;
     conv_op_forward(&(net->conv4));
 #ifdef SHOW_OP_TIME
@@ -256,7 +329,7 @@ void forward_alexnet(alexnet *net)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn4.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn4.units);
+    net->bn4.output = act_bn4;
     net->bn4.input = net->conv4.output;
     batch_norm_op_forward(&(net->bn4));
 #ifdef SHOW_OP_TIME
@@ -265,14 +338,15 @@ void forward_alexnet(alexnet *net)
     printf(" forward (&(net->bn4)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu4.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu4.units);
+    net->relu4.output = act_relu4;
     net->relu4.input = net->bn4.output;
     relu_op_forward(&(net->relu4));
 
     //printf(">>>>>>>>>>>>>>>>>>conv5>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv5.output = (float *)calloc(net->batchsize * net->conv5.out_units, sizeof(float));
+    net->conv5.output = act_conv5;
+    zero_f32(net->conv5.output, net->batchsize * net->conv5.out_units);
     net->conv5.input = net->relu4.output;
     conv_op_forward(&(net->conv5));
 #ifdef SHOW_OP_TIME
@@ -283,7 +357,7 @@ void forward_alexnet(alexnet *net)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn5.output = (float *)malloc(net->batchsize * sizeof(float) * net->bn5.units);
+    net->bn5.output = act_bn5;
     net->bn5.input = net->conv5.output;
     batch_norm_op_forward(&(net->bn5));
 #ifdef SHOW_OP_TIME
@@ -292,11 +366,11 @@ void forward_alexnet(alexnet *net)
     printf(" forward (&(net->bn5)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu5.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu5.units);
+    net->relu5.output = act_relu5;
     net->relu5.input = net->bn5.output;
     relu_op_forward(&(net->relu5));
 
-    net->mp5.output = (float *)malloc(net->batchsize * sizeof(float) * net->mp5.out_units);
+    net->mp5.output = act_mp5;
     net->mp5.input = net->relu5.output;
     max_pooling_op_forward(&(net->mp5));
 
@@ -305,7 +379,8 @@ void forward_alexnet(alexnet *net)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->fc1.output = (float *)calloc(net->batchsize * net->fc1.out_units, sizeof(float));
+    net->fc1.output = act_fc1;
+    zero_f32(net->fc1.output, net->batchsize * net->fc1.out_units);
     net->fc1.input = net->mp5.output;
     fc_op_forward(&(net->fc1));
 #ifdef SHOW_OP_TIME
@@ -314,7 +389,7 @@ void forward_alexnet(alexnet *net)
     printf(" forward (&(net->fc1)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu6.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu6.units);
+    net->relu6.output = act_relu6;
     net->relu6.input = net->fc1.output;
     relu_op_forward(&(net->relu6));
 
@@ -322,7 +397,8 @@ void forward_alexnet(alexnet *net)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->fc2.output = (float *)calloc(net->batchsize * net->fc2.out_units, sizeof(float));
+    net->fc2.output = act_fc2;
+    zero_f32(net->fc2.output, net->batchsize * net->fc2.out_units);
     net->fc2.input = net->relu6.output;
     fc_op_forward(&(net->fc2));
 #ifdef SHOW_OP_TIME
@@ -340,13 +416,14 @@ void forward_alexnet(alexnet *net)
         }
     }
 
-    net->relu7.output = (float *)malloc(net->batchsize * sizeof(float) * net->relu7.units);
+    net->relu7.output = act_relu7;
     net->relu7.input = net->fc2.output;
     relu_op_forward(&(net->relu7));
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->fc3.output = (float *)calloc(net->batchsize * net->fc3.out_units, sizeof(float));
+    net->fc3.output = act_fc3;
+    zero_f32(net->fc3.output, net->batchsize * net->fc3.out_units);
     net->fc3.input = net->relu7.output;
     fc_op_forward(&(net->fc3));
 #ifdef SHOW_OP_TIME
@@ -366,85 +443,127 @@ void free_forward_activations(alexnet *net)
      * Must be called after each forward pass when NOT followed by backward_alexnet
      * (which already frees these buffers itself).
      */
-    free(net->conv1.output);  net->conv1.output = NULL;
-    free(net->bn1.output);    net->bn1.output   = NULL;
-    free(net->relu1.output);  net->relu1.output  = NULL;
-    free(net->mp1.output);    net->mp1.output    = NULL;
+    net->conv1.output = NULL;
+    net->bn1.output = NULL;
+    net->relu1.output = NULL;
+    net->mp1.output = NULL;
 
-    free(net->conv2.output);  net->conv2.output = NULL;
-    free(net->bn2.output);    net->bn2.output   = NULL;
-    free(net->relu2.output);  net->relu2.output  = NULL;
-    free(net->mp2.output);    net->mp2.output    = NULL;
+    net->conv2.output = NULL;
+    net->bn2.output = NULL;
+    net->relu2.output = NULL;
+    net->mp2.output = NULL;
 
-    free(net->conv3.output);  net->conv3.output = NULL;
-    free(net->bn3.output);    net->bn3.output   = NULL;
-    free(net->relu3.output);  net->relu3.output  = NULL;
+    net->conv3.output = NULL;
+    net->bn3.output = NULL;
+    net->relu3.output = NULL;
 
-    free(net->conv4.output);  net->conv4.output = NULL;
-    free(net->bn4.output);    net->bn4.output   = NULL;
-    free(net->relu4.output);  net->relu4.output  = NULL;
+    net->conv4.output = NULL;
+    net->bn4.output = NULL;
+    net->relu4.output = NULL;
 
-    free(net->conv5.output);  net->conv5.output = NULL;
-    free(net->bn5.output);    net->bn5.output   = NULL;
-    free(net->relu5.output);  net->relu5.output  = NULL;
-    free(net->mp5.output);    net->mp5.output    = NULL;
+    net->conv5.output = NULL;
+    net->bn5.output = NULL;
+    net->relu5.output = NULL;
+    net->mp5.output = NULL;
 
-    free(net->fc1.output);    net->fc1.output   = NULL;
-    free(net->relu6.output);  net->relu6.output  = NULL;
-    free(net->fc2.output);    net->fc2.output   = NULL;
-    free(net->relu7.output);  net->relu7.output  = NULL;
-    free(net->fc3.output);    net->fc3.output   = NULL;
+    net->fc1.output = NULL;
+    net->relu6.output = NULL;
+    net->fc2.output = NULL;
+    net->relu7.output = NULL;
+    net->fc3.output = NULL;
     net->output = NULL;
 
-    /* also free the batchnorm x_norm/var that forward allocates */
-    /* (batch_norm_op_backward frees these during training; here we must do it) */
-    free(net->bn1.x_norm);  net->bn1.x_norm = NULL;
-    free(net->bn2.x_norm);  net->bn2.x_norm = NULL;
-    free(net->bn3.x_norm);  net->bn3.x_norm = NULL;
-    free(net->bn4.x_norm);  net->bn4.x_norm = NULL;
-    free(net->bn5.x_norm);  net->bn5.x_norm = NULL;
-    free(net->bn1.var);     net->bn1.var    = NULL;
-    free(net->bn2.var);     net->bn2.var    = NULL;
-    free(net->bn3.var);     net->bn3.var    = NULL;
-    free(net->bn4.var);     net->bn4.var    = NULL;
-    free(net->bn5.var);     net->bn5.var    = NULL;
+    /* batchnorm internals are static in batchnorm_layer.c */
+    net->bn1.x_norm = NULL;
+    net->bn2.x_norm = NULL;
+    net->bn3.x_norm = NULL;
+    net->bn4.x_norm = NULL;
+    net->bn5.x_norm = NULL;
+    net->bn1.var = NULL;
+    net->bn2.var = NULL;
+    net->bn3.var = NULL;
+    net->bn4.var = NULL;
+    net->bn5.var = NULL;
+    net->bn1.avg = NULL;
+    net->bn2.avg = NULL;
+    net->bn3.avg = NULL;
+    net->bn4.avg = NULL;
+    net->bn5.avg = NULL;
 }
 
 
 void malloc_alexnet(alexnet *net)
 {
-    calloc_conv_weights(&(net->conv1));
-    calloc_conv_weights(&(net->conv2));
-    calloc_conv_weights(&(net->conv3));
-    calloc_conv_weights(&(net->conv4));
-    calloc_conv_weights(&(net->conv5));
-    calloc_fc_weights(&(net->fc1));
-    calloc_fc_weights(&(net->fc2));
-    calloc_fc_weights(&(net->fc3));
+    net->conv1.weights = param_conv1_w;
+    net->conv2.weights = param_conv2_w;
+    net->conv3.weights = param_conv3_w;
+    net->conv4.weights = param_conv4_w;
+    net->conv5.weights = param_conv5_w;
+    net->fc1.weights = param_fc1_w;
+    net->fc2.weights = param_fc2_w;
+    net->fc3.weights = param_fc3_w;
 
-    calloc_batchnorm_weights(&(net->bn1));
-    calloc_batchnorm_weights(&(net->bn2));
-    calloc_batchnorm_weights(&(net->bn3));
-    calloc_batchnorm_weights(&(net->bn4));
-    calloc_batchnorm_weights(&(net->bn5));
+    net->conv1.bias = param_conv1_b;
+    net->conv2.bias = param_conv2_b;
+    net->conv3.bias = param_conv3_b;
+    net->conv4.bias = param_conv4_b;
+    net->conv5.bias = param_conv5_b;
+    net->fc1.bias = param_fc1_b;
+    net->fc2.bias = param_fc2_b;
+    net->fc3.bias = param_fc3_b;
+
+    net->bn1.gamma = param_bn1_gamma;
+    net->bn2.gamma = param_bn2_gamma;
+    net->bn3.gamma = param_bn3_gamma;
+    net->bn4.gamma = param_bn4_gamma;
+    net->bn5.gamma = param_bn5_gamma;
+    net->bn1.beta = param_bn1_beta;
+    net->bn2.beta = param_bn2_beta;
+    net->bn3.beta = param_bn3_beta;
+    net->bn4.beta = param_bn4_beta;
+    net->bn5.beta = param_bn5_beta;
 }
 
 void free_alexnet(alexnet *net)
 {
-    free_conv_weights(&(net->conv1));
-    free_conv_weights(&(net->conv2));
-    free_conv_weights(&(net->conv3));
-    free_conv_weights(&(net->conv4));
-    free_conv_weights(&(net->conv5));
-    free_fc_weights(&(net->fc1));
-    free_fc_weights(&(net->fc2));
-    free_fc_weights(&(net->fc3));
+    net->conv1.weights = NULL;
+    net->conv2.weights = NULL;
+    net->conv3.weights = NULL;
+    net->conv4.weights = NULL;
+    net->conv5.weights = NULL;
+    net->fc1.weights = NULL;
+    net->fc2.weights = NULL;
+    net->fc3.weights = NULL;
 
-    free_batchnorm_weights(&(net->bn1));
-    free_batchnorm_weights(&(net->bn2));
-    free_batchnorm_weights(&(net->bn3));
-    free_batchnorm_weights(&(net->bn4));
-    free_batchnorm_weights(&(net->bn5));
+    net->conv1.bias = NULL;
+    net->conv2.bias = NULL;
+    net->conv3.bias = NULL;
+    net->conv4.bias = NULL;
+    net->conv5.bias = NULL;
+    net->fc1.bias = NULL;
+    net->fc2.bias = NULL;
+    net->fc3.bias = NULL;
+
+    net->bn1.gamma = NULL;
+    net->bn2.gamma = NULL;
+    net->bn3.gamma = NULL;
+    net->bn4.gamma = NULL;
+    net->bn5.gamma = NULL;
+    net->bn1.beta = NULL;
+    net->bn2.beta = NULL;
+    net->bn3.beta = NULL;
+    net->bn4.beta = NULL;
+    net->bn5.beta = NULL;
+}
+
+void bind_alexnet_static_memory(alexnet *net)
+{
+    malloc_alexnet(net);
+}
+
+void release_alexnet_static_memory(alexnet *net)
+{
+    free_alexnet(net);
 }
 
 static void gauss_initialization(float *p, int n, int in_units, int out_units)
@@ -726,10 +845,12 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv1.out_w = FEATURE1_L;
     net->conv1.in_units = IN_CHANNELS*FEATURE0_L*FEATURE0_L;
     net->conv1.out_units = C1_CHANNELS*FEATURE1_L*FEATURE1_L;
+    net->conv1.layer_id = 1;
 
     net->bn1.units = net->conv1.out_units;
     net->bn1.channels = C1_CHANNELS;
     net->bn1.spatial_size = FEATURE1_L * FEATURE1_L;
+    net->bn1.layer_id = 1;
 
     net->relu1.units = net->bn1.units;
     
@@ -756,10 +877,12 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv2.out_w = FEATURE2_L;
     net->conv2.in_units = net->mp1.out_units;
     net->conv2.out_units = C2_CHANNELS*FEATURE2_L*FEATURE2_L;
+    net->conv2.layer_id = 2;
 
     net->bn2.units = net->conv2.out_units;
     net->bn2.channels = C2_CHANNELS;
     net->bn2.spatial_size = FEATURE2_L * FEATURE2_L;
+    net->bn2.layer_id = 2;
 
     net->relu2.units = net->bn2.units;
 
@@ -784,10 +907,12 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv3.out_w = FEATURE3_L;
     net->conv3.in_units = net->mp2.out_units;
     net->conv3.out_units = C3_CHANNELS*FEATURE3_L*FEATURE3_L;
+    net->conv3.layer_id = 3;
 
     net->bn3.units = net->conv3.out_units;
     net->bn3.channels = C3_CHANNELS;
     net->bn3.spatial_size = FEATURE3_L * FEATURE3_L;
+    net->bn3.layer_id = 3;
 
     net->relu3.units = net->bn3.units;
 
@@ -802,10 +927,12 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv4.out_w = FEATURE4_L;
     net->conv4.in_units = net->relu3.units;
     net->conv4.out_units = C4_CHANNELS*FEATURE4_L*FEATURE4_L;
+    net->conv4.layer_id = 4;
 
     net->bn4.units = net->conv4.out_units;
     net->bn4.channels = C4_CHANNELS;
     net->bn4.spatial_size = FEATURE4_L * FEATURE4_L;
+    net->bn4.layer_id = 4;
 
     net->relu4.units = net->bn4.units;
 
@@ -820,10 +947,12 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->conv5.out_w = FEATURE5_L;
     net->conv5.in_units = net->relu4.units;
     net->conv5.out_units = C5_CHANNELS*FEATURE5_L*FEATURE5_L;
+    net->conv5.layer_id = 5;
 
     net->bn5.units = net->conv5.out_units;
     net->bn5.channels = C5_CHANNELS;
     net->bn5.spatial_size = FEATURE5_L * FEATURE5_L;
+    net->bn5.layer_id = 5;
 
     net->relu5.units = net->bn5.units;
 
@@ -839,16 +968,19 @@ void setup_alexnet(alexnet *net, short batchsize)
 
     net->fc1.in_units = net->mp5.out_units;
     net->fc1.out_units = FC6_LAYER;
+    net->fc1.layer_id = 1;
     
     net->relu6.units = FC6_LAYER; 
     
     net->fc2.in_units = FC6_LAYER;
     net->fc2.out_units = FC7_LAYER;
+    net->fc2.layer_id = 2;
 
     net->relu7.units = FC7_LAYER;
 
     net->fc3.in_units = FC7_LAYER;
     net->fc3.out_units = OUT_LAYER;
+    net->fc3.layer_id = 3;
 
     alexnet_set_all_trainable(net, 1);
 }
@@ -942,7 +1074,7 @@ int main(void)
     printf("net: %p\n", &net);
     setup_alexnet(&net, ALEXNET_BATCHSIZE);
     printf("setup finished\n");
-    malloc_alexnet(&net);
+    bind_alexnet_static_memory(&net);
     printf("allocation of net struct\n");
     alexnet_init_weights(&net);
 
@@ -955,7 +1087,7 @@ int main(void)
     print_trainable_layers(&net);
 
     alexnet_train(&net, ALEXNET_EPOCHS);
-    free_alexnet(&net);
+    release_alexnet_static_memory(&net);
     #elif defined(ALEXNET_MODE_INFERENCE)
     const unsigned char *infer_bytes = img_data;
     if (ALEXNET_INFER_IDX >= 0) {
@@ -967,11 +1099,11 @@ int main(void)
         printf("inference sample: CIFAR-10 idx=%d label=%d\n", ALEXNET_INFER_IDX, cifar10_labels[ALEXNET_INFER_IDX]);
     }
     setup_alexnet(&net, 1);
-    malloc_alexnet(&net);
+    bind_alexnet_static_memory(&net);
     alexnet_init_weights(&net);
     printf("alexnet setup fininshed. Waiting for inference...\n");
     alexnet_inference(&net, infer_bytes);
-    free_alexnet(&net);
+    release_alexnet_static_memory(&net);
     #else
     printf("Error: define ALEXNET_MODE_TRAIN or ALEXNET_MODE_INFERENCE at compile time.\n");
     return 1;

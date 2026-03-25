@@ -5,6 +5,22 @@
 //
 // #include <stdlib.h>
 
+#ifndef ALEXNET_STATIC_MAX_BATCH
+#define ALEXNET_STATIC_MAX_BATCH 400
+#endif
+
+#define CONV_MAX_IKK  (256 * 3 * 3)
+#define CONV_MAX_OC   256
+#define CONV_MAX_OWOH (32 * 32)
+#define CONV_MAX_DXCOL (CONV_MAX_IKK * CONV_MAX_OWOH)
+#define CONV_MAX_DOCOPY (CONV_MAX_OC * CONV_MAX_OWOH)
+#define CONV_MAX_INTERNAL ((CONV_MAX_IKK + 7) / 8)
+#define CONV_MAX_T_INPUT_COL (CONV_MAX_OWOH * CONV_MAX_INTERNAL)
+#define CONV_MAX_T_DWEIGHTS  (CONV_MAX_OC * CONV_MAX_INTERNAL)
+#define CONV5_IKK (256 * 3 * 3)
+#define CONV5_OWOH (8 * 8)
+#define CONV5_INPUT_COL_SIZE (ALEXNET_STATIC_MAX_BATCH * CONV5_IKK * CONV5_OWOH)
+
 typedef struct conv_op {
     float *input;   float *d_input;
     float *output;  float *d_output;
@@ -18,6 +34,7 @@ typedef struct conv_op {
     int in_units, out_units;
 
     short batchsize;
+    short layer_id;
 } conv_op;
 
 // typedef struct conv_args{
