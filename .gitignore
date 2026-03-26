@@ -15,10 +15,6 @@ alexnet_asan
 *.out
 *.app
 
-# Model weights and large binary files
-*.weights
-temp*
-
 # Build directories
 obj/
 build/
@@ -44,6 +40,7 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.venv/
 env/
 venv/
 ENV/
