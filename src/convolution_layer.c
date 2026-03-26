@@ -4,6 +4,7 @@
 // Author:      Haris Wang
 //
 #include <stdlib.h>
+#include <stdio.h>
 #include <math.h>
 #include <string.h>
 #include "convolution_layer.h"

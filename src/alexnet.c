@@ -4,6 +4,7 @@
 // Author:      Haris Wang
 //
 #include <stdlib.h>
+#include <stdio.h>
 #include <math.h>
 #include <assert.h>
 #include <stdint.h>
@@ -52,35 +53,6 @@ static float act_relu6[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
 static float act_fc2[ALEXNET_STATIC_MAX_BATCH * FC7_LAYER];
 static float act_relu7[ALEXNET_STATIC_MAX_BATCH * FC7_LAYER];
 static float act_fc3[ALEXNET_STATIC_MAX_BATCH * OUT_LAYER];
-
-static float param_conv1_w[C1_CHANNELS * IN_CHANNELS * C1_KERNEL_L * C1_KERNEL_L];
-static float param_conv2_w[C2_CHANNELS * C1_CHANNELS * C2_KERNEL_L * C2_KERNEL_L];
-static float param_conv3_w[C3_CHANNELS * C2_CHANNELS * C3_KERNEL_L * C3_KERNEL_L];
-static float param_conv4_w[C4_CHANNELS * C3_CHANNELS * C4_KERNEL_L * C4_KERNEL_L];
-static float param_conv5_w[C5_CHANNELS * C4_CHANNELS * C5_KERNEL_L * C5_KERNEL_L];
-static float param_fc1_w[C5_CHANNELS * POOLING5_L * POOLING5_L * FC6_LAYER];
-static float param_fc2_w[FC6_LAYER * FC7_LAYER];
-static float param_fc3_w[FC7_LAYER * OUT_LAYER];
-
-static float param_conv1_b[C1_CHANNELS];
-static float param_conv2_b[C2_CHANNELS];
-static float param_conv3_b[C3_CHANNELS];
-static float param_conv4_b[C4_CHANNELS];
-static float param_conv5_b[C5_CHANNELS];
-static float param_fc1_b[FC6_LAYER];
-static float param_fc2_b[FC7_LAYER];
-static float param_fc3_b[OUT_LAYER];
-
-static float param_bn1_gamma[C1_CHANNELS];
-static float param_bn2_gamma[C2_CHANNELS];
-static float param_bn3_gamma[C3_CHANNELS];
-static float param_bn4_gamma[C4_CHANNELS];
-static float param_bn5_gamma[C5_CHANNELS];
-static float param_bn1_beta[C1_CHANNELS];
-static float param_bn2_beta[C2_CHANNELS];
-static float param_bn3_beta[C3_CHANNELS];
-static float param_bn4_beta[C4_CHANNELS];
-static float param_bn5_beta[C5_CHANNELS];
 
 static void zero_f32(float *buf, int n)
 {
@@ -494,34 +466,34 @@ void free_forward_activations(alexnet *net)
 
 void malloc_alexnet(alexnet *net)
 {
-    net->conv1.weights = param_conv1_w;
-    net->conv2.weights = param_conv2_w;
-    net->conv3.weights = param_conv3_w;
-    net->conv4.weights = param_conv4_w;
-    net->conv5.weights = param_conv5_w;
-    net->fc1.weights = param_fc1_w;
-    net->fc2.weights = param_fc2_w;
-    net->fc3.weights = param_fc3_w;
+    net->conv1.weights = conv1_weights;
+    net->conv2.weights = conv2_weights;
+    net->conv3.weights = conv3_weights;
+    net->conv4.weights = conv4_weights;
+    net->conv5.weights = conv5_weights;
+    net->fc1.weights = fc1_weights;
+    net->fc2.weights = fc2_weights;
+    net->fc3.weights = fc3_weights;
 
-    net->conv1.bias = param_conv1_b;
-    net->conv2.bias = param_conv2_b;
-    net->conv3.bias = param_conv3_b;
-    net->conv4.bias = param_conv4_b;
-    net->conv5.bias = param_conv5_b;
-    net->fc1.bias = param_fc1_b;
-    net->fc2.bias = param_fc2_b;
-    net->fc3.bias = param_fc3_b;
+    net->conv1.bias = conv1_bias;
+    net->conv2.bias = conv2_bias;
+    net->conv3.bias = conv3_bias;
+    net->conv4.bias = conv4_bias;
+    net->conv5.bias = conv5_bias;
+    net->fc1.bias = fc1_bias;
+    net->fc2.bias = fc2_bias;
+    net->fc3.bias = fc3_bias;
 
-    net->bn1.gamma = param_bn1_gamma;
-    net->bn2.gamma = param_bn2_gamma;
-    net->bn3.gamma = param_bn3_gamma;
-    net->bn4.gamma = param_bn4_gamma;
-    net->bn5.gamma = param_bn5_gamma;
-    net->bn1.beta = param_bn1_beta;
-    net->bn2.beta = param_bn2_beta;
-    net->bn3.beta = param_bn3_beta;
-    net->bn4.beta = param_bn4_beta;
-    net->bn5.beta = param_bn5_beta;
+    net->bn1.gamma = bn1_gamma;
+    net->bn2.gamma = bn2_gamma;
+    net->bn3.gamma = bn3_gamma;
+    net->bn4.gamma = bn4_gamma;
+    net->bn5.gamma = bn5_gamma;
+    net->bn1.beta = bn1_beta;
+    net->bn2.beta = bn2_beta;
+    net->bn3.beta = bn3_beta;
+    net->bn4.beta = bn4_beta;
+    net->bn5.beta = bn5_beta;
 }
 
 void free_alexnet(alexnet *net)
@@ -727,8 +699,9 @@ static void print_weight_checksums(void)
 void load_alexnet(alexnet *net)
 {
     /**
-     * Bind the network's layers directly to the global SRAM arrays
+     * Validate shape compatibility for compile-time arrays.
      */
+    (void)net;
      
     if (!verify_weight_array_shapes()) {
         printf("Fatal: weight array shape mismatch detected.\n");
@@ -737,27 +710,7 @@ void load_alexnet(alexnet *net)
 
     print_weight_checksums();
 
-    // Convolutions
-    load_conv_weights(&(net->conv1), conv1_weights, conv1_bias);
-    load_conv_weights(&(net->conv2), conv2_weights, conv2_bias);
-    load_conv_weights(&(net->conv3), conv3_weights, conv3_bias);
-    // Note: Assuming conv4 and conv5 use their respective arrays
-    load_conv_weights(&(net->conv4), conv4_weights, conv4_bias); 
-    load_conv_weights(&(net->conv5), conv5_weights, conv5_bias);
-
-    // Fully Connected
-    load_fc_weights(&(net->fc1), fc1_weights, fc1_bias);
-    load_fc_weights(&(net->fc2), fc2_weights, fc2_bias);
-    load_fc_weights(&(net->fc3), fc3_weights, fc3_bias);
-
-    // Batch Normalization
-    load_batchnorm_weights(&(net->bn1), bn1_gamma, bn1_beta);
-    load_batchnorm_weights(&(net->bn2), bn2_gamma, bn2_beta);
-    load_batchnorm_weights(&(net->bn3), bn3_gamma, bn3_beta);
-    load_batchnorm_weights(&(net->bn4), bn4_gamma, bn4_beta);
-    load_batchnorm_weights(&(net->bn5), bn5_gamma, bn5_beta);
-
-    printf("Network pointers successfully bound to RAM arrays! \n");
+    printf("Network pointers use weights.c arrays directly (no parameter buffer copy).\n");
 }
 
 void alexnet_set_all_trainable(alexnet *net, short trainable)
