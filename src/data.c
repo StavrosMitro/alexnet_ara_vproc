@@ -13,6 +13,14 @@
 #include "image_inference.h"
 #include "cifar10_dataset.h"
 
+#define CIFAR10_W 32
+#define CIFAR10_H 32
+#define CIFAR10_C 3
+#define IMAGE_SCRATCH_SLOTS 8
+#define IMAGE_MAX_FLOATS (CIFAR10_W * CIFAR10_H * CIFAR10_C)
+
+static float image_scratch[IMAGE_SCRATCH_SLOTS][IMAGE_MAX_FLOATS];
+static int image_scratch_cursor = 0;
 
 static int dataset_cursor = 0;
 
@@ -31,14 +39,19 @@ void make_image(image *img, int w, int h, int c)
     img->w = w;
     img->h = h;
     img->c = c;
-    img->data = (float *)malloc(h*w*c * sizeof(float));
+    if (w * h * c > IMAGE_MAX_FLOATS) {
+        printf("Error! make_image requested %d floats, max supported is %d\n", w * h * c, IMAGE_MAX_FLOATS);
+        exit(1);
+    }
+    img->data = image_scratch[image_scratch_cursor];
+    image_scratch_cursor = (image_scratch_cursor + 1) % IMAGE_SCRATCH_SLOTS;
     // printf("malloc completed, no segmetation fault in make_image function\n");
 }
 
 void free_image(image *img)
 {
-    if (img->data)
-        free(img->data);
+    // Static-buffer mode: no heap ownership to release.
+    img->data = NULL;
 }
 
 
@@ -66,18 +79,18 @@ void horizontal_flip(image *im)
     /**
      * Data argumention : horizontal flip
      * */
-    float *tmp = (float *)malloc(im->w * im->h * im->c * sizeof(float));
+    image tmp;
+    make_image(&tmp, im->w, im->h, im->c);
     for (short z = 0; z < im->c; z++)
     {
         for (short y = 0; y < im->h; y++)
         {
             register int st_idx = y * im->w + z * im->w * im->h;
             for (short x = 0; x < im->w; x++)
-                tmp[st_idx+x] = im->data[st_idx+im->w-x];
+                tmp.data[st_idx + x] = im->data[st_idx + (im->w - 1 - x)];
         }
     }
-    memcpy(im->data, tmp, im->w * im->h * im->c * sizeof(float));
-    free(tmp);
+    memcpy(im->data, tmp.data, im->w * im->h * im->c * sizeof(float));
 }
 
 void resize_image(image *im, int w, int h)
@@ -124,17 +137,11 @@ void resize_image(image *im, int w, int h)
         }
     }
 
-    // memcpy(im, &resized, sizeof(image)); //this cause segmentation fault
-
-    free(im->data);      // free the original allocation before overwriting the pointer
+    // copy resized pixels back into the original image storage
+    memcpy(im->data, resized.data, (size_t)(w * h * im->c) * sizeof(float));
     im->w = resized.w;
     im->h = resized.h;
     im->c = resized.c;
-    im->data = resized.data;
-    resized.data = NULL;
-
-    free_image(&part);
-    free_image(&resized);
 }
 
 image load_image(const unsigned char *start_img, int W, int H, int channels, int is_h_flip) //we want to pass a pointer to the start of the array of each image.

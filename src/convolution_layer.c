@@ -17,9 +17,7 @@ static float conv3_xcol_scratch[8 * 8 * (128 * 3 * 3)];
 static float conv4_xcol_scratch[8 * 8 * (256 * 3 * 3)];
 static float conv5_input_col_full[CONV5_INPUT_COL_SIZE];
 
-static float conv_t_input_col_scratch[CONV_MAX_T_INPUT_COL];
 static float conv_t_dweights_scratch[CONV_MAX_T_DWEIGHTS];
-static float conv_weights_t_scratch[CONV_MAX_IKK * CONV_MAX_OC];
 static float conv_d_out_copy_scratch[CONV_MAX_DOCOPY];
 static float conv_d_x_col_scratch[CONV_MAX_DXCOL];
 
@@ -220,85 +218,6 @@ static void col2img(const float *col, float *img, const conv_op *op)
 }
 
 
-static void conv_op_backward_range(void *argv)
-{
-    /**
-     * pthread conv_op_backward
-     * 
-     * dLoss/dw= dLoss/dy * dy/dw
-     * 
-     * dy/dw=x
-     * 
-     * <=> dLoss/dw=dLoss/dy * x <=> d_weights = d_output * input_col
-     * 
-     * d_output is now [batchsize, oc*owoh] (per-sample gradients)
-     * */
-    conv_args args;
-    memcpy(&args, (conv_args *)argv, sizeof(conv_args));
-
-    int oc   = args.op->out_channels,
-        ikk  = args.op->in_channels * args.op->kernel_size * args.op->kernel_size, 
-        owoh = args.op->out_w * args.op->out_h; //pixels of ΟΝΕ channel of output fmap
-
-    // calculate delta_weights using per-sample d_output
-    short internal     = args.ed_tunits - args.st_tunits; //workload of the thread in this function
-    float *t_input_col = conv_t_input_col_scratch;
-    float *t_d_weights = conv_t_dweights_scratch;
-    for (int p = 0; p < args.op->batchsize; p++)
-    {
-        for (int j = 0; j < owoh; j++)
-        {
-            memcpy((void *)(t_input_col+j*internal), 
-                    (void *)(args.op->input_col+p*owoh*ikk + j*ikk + args.st_tunits),
-                        sizeof(float)*internal);
-        }
-        memset(t_d_weights, 0,  oc * internal * sizeof(float));
-        // use this sample's d_output
-        matrix_multiply(args.op->d_output + p * oc * owoh, t_input_col, t_d_weights, oc, owoh, internal);
-
-        // t_d_weights[oc, internal] = dW^T. Must store as dW[ikk, oc] to match weights layout.
-        for (int j = 0; j < oc; j++)
-        {
-            for (int i = 0; i < internal; i++)
-                args.op->d_weights[(args.st_tunits + i) * oc + j] += t_d_weights[j*internal + i] / args.op->batchsize; 
-        }
-    }
-    if (args.st_tunits == 0 )
-    {
-        // calculate delta_bias averaged across batch
-        for (int i = 0; i < args.op->out_channels; i++)
-        {
-            register float tmp = 0.0f;
-            for (int p = 0; p < args.op->batchsize; p++)
-                for (int s = i*owoh; s < (i+1)*owoh; s++)
-                    tmp += args.op->d_output[p * oc * owoh + s];
-            args.op->d_bias[i] = tmp / args.op->batchsize;
-        }
-
-        // calculate delta_input per sample
-        float *weights_T = conv_weights_t_scratch;
-        memcpy(weights_T, args.op->weights, ikk * oc * sizeof(float));
-        matrix_transpose(weights_T, ikk, oc);
-
-        float *d_out_copy = conv_d_out_copy_scratch;
-        float *d_x_col = conv_d_x_col_scratch;
-
-        for (int p = 0; p < args.op->batchsize; p++)
-        {
-            // copy this sample's d_output and transpose it
-            memcpy(d_out_copy, args.op->d_output + p * oc * owoh, oc * owoh * sizeof(float));
-            // d_out_copy is [oc, owoh], transpose to [owoh, oc]
-            matrix_transpose(d_out_copy, oc, owoh);
-            memset(d_x_col, 0, ikk * owoh * sizeof(float));
-            // d_x_col[owoh, ikk] = d_output[owoh, oc] @ W^T[oc, ikk]
-            matrix_multiply(d_out_copy, weights_T, d_x_col, owoh, oc, ikk);
-            col2img(d_x_col, args.op->d_input + p * args.op->in_units, args.op);
-        }
-
-    }
-    return;
-}
-
 void conv_op_backward(conv_op *op)
 {
     conv_op_backward_full(op);
@@ -316,28 +235,54 @@ void conv_op_backward_full(conv_op *op)
      *      op->d_bias
      *      op->d_input
      * */
-    short tnum = 8; // number of partitions
-    int ikk = op->in_channels * op->kernel_size * op->kernel_size; //pixels of patch/kernel
-    if (ikk < tnum) //if threads less than pixels of a kernel/filter
-    {
-        conv_args args;
-        args.op = op;
-        args.st_tunits = 0;
-        args.ed_tunits = ikk;
-        conv_op_backward_range((void *)(&args));
-    }else {
-        conv_args args[tnum+1];
-        short internal = ceil(1.0 * ikk / tnum); //workload per thread
+    int oc = op->out_channels;
+    int ikk = op->in_channels * op->kernel_size * op->kernel_size;
+    int owoh = op->out_w * op->out_h;
 
-        for (int p = 0; p < tnum; p++)
+    // calculate delta_weights using per-sample d_output
+
+    float *t_d_weights = conv_t_dweights_scratch;
+    for (int p = 0; p < op->batchsize; p++)
+    {
+        memset(t_d_weights, 0, oc * ikk * sizeof(float));
+        matrix_multiply(op->d_output + p * oc * owoh, op->input_col + p * owoh * ikk, t_d_weights, oc, owoh, ikk);
+
+        // t_d_weights[oc, internal] = dW^T. Must store as dW[ikk, oc] to match weights layout.
+        for (int j = 0; j < oc; j++)
         {
-            args[p].op = op;
-            args[p].st_tunits = p*internal;
-            args[p].ed_tunits = MIN(args[p].st_tunits+internal, ikk);
-            if (args[p].st_tunits >= ikk) break;
-            conv_op_backward_range((void *)(&args[p]));
+            for (int i = 0; i < ikk; i++)
+                op->d_weights[i * oc + j] += t_d_weights[j * ikk + i] / op->batchsize;
         }
     }
+
+    // calculate delta_bias averaged across batch
+    for (int i = 0; i < op->out_channels; i++)
+    {
+        register float tmp = 0.0f;
+        for (int p = 0; p < op->batchsize; p++)
+            for (int s = i * owoh; s < (i + 1) * owoh; s++)
+                tmp += op->d_output[p * oc * owoh + s];
+        op->d_bias[i] = tmp / op->batchsize;
+    }
+
+    // calculate delta_input per sample
+    float conv_weights_t_scratch[ikk * oc];
+    float *weights_T = conv_weights_t_scratch;
+    memcpy(weights_T, op->weights, ikk * oc * sizeof(float));
+    matrix_transpose(weights_T, ikk, oc);
+
+    float *d_out_copy = conv_d_out_copy_scratch;
+    float *d_x_col = conv_d_x_col_scratch;
+
+    for (int p = 0; p < op->batchsize; p++)
+    {
+        memcpy(d_out_copy, op->d_output + p * oc * owoh, oc * owoh * sizeof(float));
+        matrix_transpose(d_out_copy, oc, owoh);
+        memset(d_x_col, 0, ikk * owoh * sizeof(float));
+        matrix_multiply(d_out_copy, weights_T, d_x_col, owoh, oc, ikk);
+        col2img(d_x_col, op->d_input + p * op->in_units, op);
+    }
+
     op->input_col = NULL;
 
 }
@@ -348,7 +293,7 @@ void conv_op_backward_input_only(conv_op *op)
     int oc   = op->out_channels;
     int ikk  = op->in_channels * op->kernel_size * op->kernel_size;
     int owoh = op->out_w * op->out_h;
-
+    float conv_weights_t_scratch[ikk * oc];
     float *weights_T = conv_weights_t_scratch;
     memcpy(weights_T, op->weights, ikk * oc * sizeof(float));
     matrix_transpose(weights_T, ikk, oc);

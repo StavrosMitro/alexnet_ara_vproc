@@ -34,6 +34,10 @@ all: $(TARGET)
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
+# Compile weights.c without optimizations for easier debugging/compatibility.
+$(OBJDIR)weights.o: $(SRC)weights.c | $(OBJDIR)
+	$(CC) $(filter-out -O%,$(CFLAGS)) -O0 -c $< -o $@
+
 # Κανόνας για C αρχεία
 $(OBJDIR)%.o: $(SRC)%.c | $(OBJDIR)
 	$(CC) $(CFLAGS) -c $< -o $@

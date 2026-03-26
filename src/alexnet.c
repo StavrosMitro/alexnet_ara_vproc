@@ -13,6 +13,10 @@
 #include "image_inference.h"
 #include "cifar10_dataset.h"
 
+#if !defined(ALEXNET_MODE_TRAIN) && !defined(ALEXNET_MODE_INFERENCE)
+#define ALEXNET_MODE_TRAIN
+#endif
+
 #ifndef ALEXNET_STATIC_MAX_BATCH
 #ifdef ALEXNET_BATCHSIZE
 #define ALEXNET_STATIC_MAX_BATCH ALEXNET_BATCHSIZE
@@ -56,7 +60,9 @@ static float act_fc3[ALEXNET_STATIC_MAX_BATCH * OUT_LAYER];
 
 static void zero_f32(float *buf, int n)
 {
-    memset(buf, 0, (size_t)n * sizeof(float));
+    for (int i = 0; i < n; i++) {
+        buf[i] = 0.0f;
+    }
 }
 
 void __libc_init_array(void) {}
@@ -594,18 +600,18 @@ void save_alexnet(alexnet *net)
     printf("NOT SAVED WEIGHTS\n");
 }
 
-static uint64_t checksum_f32(const float *arr, size_t n)
-{
-    // FNV-1a on raw float bytes for deterministic run-to-run comparison.
-    const unsigned char *bytes = (const unsigned char *)arr;
-    size_t len = n * sizeof(float);
-    uint64_t hash = 1469598103934665603ULL;
-    for (size_t i = 0; i < len; i++) {
-        hash ^= (uint64_t)bytes[i];
-        hash *= 1099511628211ULL;
-    }
-    return hash;
-}
+// static uint64_t checksum_f32(const float *arr, size_t n)
+// {
+//     // FNV-1a on raw float bytes for deterministic run-to-run comparison.
+//     const unsigned char *bytes = (const unsigned char *)arr;
+//     size_t len = n * sizeof(float);
+//     uint64_t hash = 1469598103934665603ULL;
+//     for (size_t i = 0; i < len; i++) {
+//         hash ^= (uint64_t)bytes[i];
+//         hash *= 1099511628211ULL;
+//     }
+//     return hash;
+// }
 
 static int verify_weight_array_shapes(void)
 {
@@ -654,17 +660,17 @@ static int verify_weight_array_shapes(void)
     return ok;
 }
 
-static void print_weight_checksums(void)
-{
-    printf("Weight checksums (FNV1a64):\n");
-    printf("  conv1_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv1_weights, sizeof(conv1_weights)/sizeof(conv1_weights[0])));
-    printf("  conv4_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv4_weights, sizeof(conv4_weights)/sizeof(conv4_weights[0])));
-    printf("  conv5_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv5_weights, sizeof(conv5_weights)/sizeof(conv5_weights[0])));
-    printf("  fc2_weights:   0x%016llx\n", (unsigned long long)checksum_f32(fc2_weights, sizeof(fc2_weights)/sizeof(fc2_weights[0])));
-    printf("  fc3_weights:   0x%016llx\n", (unsigned long long)checksum_f32(fc3_weights, sizeof(fc3_weights)/sizeof(fc3_weights[0])));
-    printf("  bn4_gamma:     0x%016llx\n", (unsigned long long)checksum_f32(bn4_gamma, sizeof(bn4_gamma)/sizeof(bn4_gamma[0])));
-    printf("  bn5_gamma:     0x%016llx\n", (unsigned long long)checksum_f32(bn5_gamma, sizeof(bn5_gamma)/sizeof(bn5_gamma[0])));
-}
+// static void print_weight_checksums(void)
+// {
+//     printf("Weight checksums (FNV1a64):\n");
+//     printf("  conv1_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv1_weights, sizeof(conv1_weights)/sizeof(conv1_weights[0])));
+//     printf("  conv4_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv4_weights, sizeof(conv4_weights)/sizeof(conv4_weights[0])));
+//     printf("  conv5_weights: 0x%016llx\n", (unsigned long long)checksum_f32(conv5_weights, sizeof(conv5_weights)/sizeof(conv5_weights[0])));
+//     printf("  fc2_weights:   0x%016llx\n", (unsigned long long)checksum_f32(fc2_weights, sizeof(fc2_weights)/sizeof(fc2_weights[0])));
+//     printf("  fc3_weights:   0x%016llx\n", (unsigned long long)checksum_f32(fc3_weights, sizeof(fc3_weights)/sizeof(fc3_weights[0])));
+//     printf("  bn4_gamma:     0x%016llx\n", (unsigned long long)checksum_f32(bn4_gamma, sizeof(bn4_gamma)/sizeof(bn4_gamma[0])));
+//     printf("  bn5_gamma:     0x%016llx\n", (unsigned long long)checksum_f32(bn5_gamma, sizeof(bn5_gamma)/sizeof(bn5_gamma[0])));
+// }
 
 //
 // load trainable weights of network
@@ -708,7 +714,7 @@ void load_alexnet(alexnet *net)
         exit(1);
     }
 
-    print_weight_checksums();
+    // print_weight_checksums();
 
     printf("Network pointers use weights.c arrays directly (no parameter buffer copy).\n");
 }
@@ -786,6 +792,7 @@ void setup_alexnet(alexnet *net, short batchsize)
     net->relu5.batchsize = batchsize;
     net->relu6.batchsize = batchsize;
     net->relu7.batchsize = batchsize;
+
 
     net->conv1.in_channels = IN_CHANNELS;
     net->conv1.out_channels = C1_CHANNELS;
@@ -1001,7 +1008,7 @@ void alexnet_init_weights(alexnet *net)
 
 
 #ifndef ALEXNET_BATCHSIZE
-#define ALEXNET_BATCHSIZE 400
+#define ALEXNET_BATCHSIZE 1
 #endif
 
 #ifndef ALEXNET_EPOCHS

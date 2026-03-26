@@ -54,29 +54,26 @@ static float d_bn4_beta[C4_CHANNELS];
 static float d_bn5_beta[C5_CHANNELS];
 
 static float d_fc3_output_buf[ALEXNET_STATIC_MAX_BATCH * OUT_LAYER];
-static float d_fc3_input_buf[ALEXNET_STATIC_MAX_BATCH * FC7_LAYER];
-static float d_relu7_input_buf[ALEXNET_STATIC_MAX_BATCH * FC7_LAYER];
-static float d_fc2_input_buf[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
-static float d_relu6_input_buf[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
-static float d_fc1_input_buf[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * POOLING5_L * POOLING5_L];
-static float d_mp5_input_buf[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * FEATURE5_L * FEATURE5_L];
-static float d_relu5_input_buf[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * FEATURE5_L * FEATURE5_L];
-static float d_bn5_input_buf[ALEXNET_STATIC_MAX_BATCH * C5_CHANNELS * FEATURE5_L * FEATURE5_L];
-static float d_conv5_input_buf[ALEXNET_STATIC_MAX_BATCH * C4_CHANNELS * FEATURE5_L * FEATURE5_L];
-static float d_relu4_input_buf[ALEXNET_STATIC_MAX_BATCH * C4_CHANNELS * FEATURE4_L * FEATURE4_L];
-static float d_bn4_input_buf[ALEXNET_STATIC_MAX_BATCH * C4_CHANNELS * FEATURE4_L * FEATURE4_L];
-static float d_conv4_input_buf[ALEXNET_STATIC_MAX_BATCH * C3_CHANNELS * FEATURE4_L * FEATURE4_L];
-static float d_relu3_input_buf[ALEXNET_STATIC_MAX_BATCH * C3_CHANNELS * FEATURE3_L * FEATURE3_L];
-static float d_bn3_input_buf[ALEXNET_STATIC_MAX_BATCH * C3_CHANNELS * FEATURE3_L * FEATURE3_L];
-static float d_conv3_input_buf[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * POOLING2_L * POOLING2_L];
-static float d_mp2_input_buf[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * FEATURE2_L * FEATURE2_L];
-static float d_relu2_input_buf[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * FEATURE2_L * FEATURE2_L];
-static float d_bn2_input_buf[ALEXNET_STATIC_MAX_BATCH * C2_CHANNELS * FEATURE2_L * FEATURE2_L];
-static float d_conv2_input_buf[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * POOLING1_L * POOLING1_L];
-static float d_mp1_input_buf[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * FEATURE1_L * FEATURE1_L];
-static float d_relu1_input_buf[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * FEATURE1_L * FEATURE1_L];
-static float d_bn1_input_buf[ALEXNET_STATIC_MAX_BATCH * C1_CHANNELS * FEATURE1_L * FEATURE1_L];
-static float d_conv1_input_buf[ALEXNET_STATIC_MAX_BATCH * IN_CHANNELS * FEATURE0_L * FEATURE0_L];
+
+#define ALEXNET_MAX_BACKWARD_UNITS \
+    MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX( \
+        FC7_LAYER, \
+        FC6_LAYER), \
+        C5_CHANNELS * POOLING5_L * POOLING5_L), \
+        C5_CHANNELS * FEATURE5_L * FEATURE5_L), \
+        C4_CHANNELS * FEATURE5_L * FEATURE5_L), \
+        C4_CHANNELS * FEATURE4_L * FEATURE4_L), \
+        C3_CHANNELS * FEATURE4_L * FEATURE4_L), \
+        C3_CHANNELS * FEATURE3_L * FEATURE3_L), \
+        C2_CHANNELS * POOLING2_L * POOLING2_L), \
+        C2_CHANNELS * FEATURE2_L * FEATURE2_L), \
+        C1_CHANNELS * POOLING1_L * POOLING1_L), \
+        C1_CHANNELS * FEATURE1_L * FEATURE1_L), \
+        IN_CHANNELS * FEATURE0_L * FEATURE0_L)
+
+// Shared ping-pong buffers for inter-layer gradient propagation.
+static float d_grad_ping_0[ALEXNET_STATIC_MAX_BATCH * ALEXNET_MAX_BACKWARD_UNITS];
+static float d_grad_ping_1[ALEXNET_STATIC_MAX_BATCH * ALEXNET_MAX_BACKWARD_UNITS];
 
 static float train_input_buf[ALEXNET_STATIC_MAX_BATCH * IN_CHANNELS * FEATURE0_L * FEATURE0_L];
 static int train_batch_Y_buf[ALEXNET_STATIC_MAX_BATCH];
@@ -398,54 +395,67 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     zero_f32(net->fc3.d_output, net->batchsize * net->fc3.out_units);
     cross_entropy_loss(net->fc3.d_output, net->output, batch_Y, OUT_LAYER, net->fc3.batchsize);
 
+    float *curr_grad = NULL;
+    float *next_grad = d_grad_ping_0;
+
 #ifdef SHOW_OP_TIME
 #endif
-    net->fc3.d_input = d_fc3_input_buf;
+    net->fc3.d_input = next_grad;
     zero_f32(net->fc3.d_input, net->batchsize * net->fc3.in_units);
     if (net->trainable.fc3)
         fc_op_backward_full(&(net->fc3));
     else
         fc_op_backward_input_only(&(net->fc3));
+    curr_grad = net->fc3.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->fc3)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu7.d_input = d_relu7_input_buf;
+    net->relu7.d_input = next_grad;
     zero_f32(net->relu7.d_input, net->batchsize * net->relu7.units);
-    net->relu7.d_output = net->fc3.d_input;
+    net->relu7.d_output = curr_grad;
     relu_op_backward(&(net->relu7));
+    curr_grad = net->relu7.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->fc2.d_input = d_fc2_input_buf;
+    net->fc2.d_input = next_grad;
     zero_f32(net->fc2.d_input, net->batchsize * net->fc2.in_units);
-    net->fc2.d_output = net->relu7.d_input;
+    net->fc2.d_output = curr_grad;
     if (net->trainable.fc2)
         fc_op_backward_full(&(net->fc2));
     else
         fc_op_backward_input_only(&(net->fc2));
+    curr_grad = net->fc2.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->fc2)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu6.d_input = d_relu6_input_buf;
+    net->relu6.d_input = next_grad;
     zero_f32(net->relu6.d_input, net->batchsize * net->relu6.units);
-    net->relu6.d_output = net->fc2.d_input;
+    net->relu6.d_output = curr_grad;
     relu_op_backward(&(net->relu6));
+    curr_grad = net->relu6.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->fc1.d_input = d_fc1_input_buf;
+    net->fc1.d_input = next_grad;
     zero_f32(net->fc1.d_input, net->batchsize * net->fc1.in_units);
-    net->fc1.d_output = net->relu6.d_input;
+    net->fc1.d_output = curr_grad;
     if (net->trainable.fc1)
         fc_op_backward_full(&(net->fc1));
     else
         fc_op_backward_input_only(&(net->fc1));
+    curr_grad = net->fc1.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -454,30 +464,36 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->mp5.d_input = d_mp5_input_buf;
+    net->mp5.d_input = next_grad;
     zero_f32(net->mp5.d_input, net->batchsize * net->mp5.in_units);
-    net->mp5.d_output = net->fc1.d_input;
+    net->mp5.d_output = curr_grad;
     max_pooling_op_backward(&(net->mp5));
+    curr_grad = net->mp5.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->mp5)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu5.d_input = d_relu5_input_buf;
+    net->relu5.d_input = next_grad;
     zero_f32(net->relu5.d_input, net->batchsize * net->relu5.units);
-    net->relu5.d_output = net->mp5.d_input;
+    net->relu5.d_output = curr_grad;
     relu_op_backward(&(net->relu5));
+    curr_grad = net->relu5.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn5.d_input = d_bn5_input_buf;
+    net->bn5.d_input = next_grad;
     zero_f32(net->bn5.d_input, net->batchsize * net->bn5.units);
-    net->bn5.d_output = net->relu5.d_input;
+    net->bn5.d_output = curr_grad;
     if (net->trainable.bn5)
         batch_norm_op_backward_full(&(net->bn5));
     else
         batch_norm_op_backward_input_only(&(net->bn5));
+    curr_grad = net->bn5.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
     for(int i=0; i< net->batchsize * net->bn5.units; i++)
     {
         if(net->bn5.d_input[i] > 4)
@@ -495,33 +511,39 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv5.d_input = d_conv5_input_buf;
+    net->conv5.d_input = next_grad;
     zero_f32(net->conv5.d_input, net->batchsize * net->conv5.in_units);
-    net->conv5.d_output = net->bn5.d_input;
+    net->conv5.d_output = curr_grad;
     if (net->trainable.conv5)
         conv_op_backward_full(&(net->conv5));
     else
         conv_op_backward_input_only(&(net->conv5));
+    curr_grad = net->conv5.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv5)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu4.d_input = d_relu4_input_buf;
+    net->relu4.d_input = next_grad;
     zero_f32(net->relu4.d_input, net->batchsize * net->relu4.units);
-    net->relu4.d_output = net->conv5.d_input;
+    net->relu4.d_output = curr_grad;
     relu_op_backward(&(net->relu4));
+    curr_grad = net->relu4.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn4.d_input = d_bn4_input_buf;
+    net->bn4.d_input = next_grad;
     zero_f32(net->bn4.d_input, net->batchsize * net->bn4.units);
-    net->bn4.d_output = net->relu4.d_input;
+    net->bn4.d_output = curr_grad;
     if (net->trainable.bn4)
         batch_norm_op_backward_full(&(net->bn4));
     else
         batch_norm_op_backward_input_only(&(net->bn4));
+    curr_grad = net->bn4.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -539,33 +561,39 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv4.d_input = d_conv4_input_buf;
+    net->conv4.d_input = next_grad;
     zero_f32(net->conv4.d_input, net->batchsize * net->conv4.in_units);
-    net->conv4.d_output = net->bn4.d_input;
+    net->conv4.d_output = curr_grad;
     if (net->trainable.conv4)
         conv_op_backward_full(&(net->conv4));
     else
         conv_op_backward_input_only(&(net->conv4));
+    curr_grad = net->conv4.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->conv4)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu3.d_input = d_relu3_input_buf;
+    net->relu3.d_input = next_grad;
     zero_f32(net->relu3.d_input, net->batchsize * net->relu3.units);
-    net->relu3.d_output = net->conv4.d_input;
+    net->relu3.d_output = curr_grad;
     relu_op_backward(&(net->relu3));
+    curr_grad = net->relu3.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn3.d_input = d_bn3_input_buf;
+    net->bn3.d_input = next_grad;
     zero_f32(net->bn3.d_input, net->batchsize * net->bn3.units);
-    net->bn3.d_output = net->relu3.d_input;
+    net->bn3.d_output = curr_grad;
     if (net->trainable.bn3)
         batch_norm_op_backward_full(&(net->bn3));
     else
         batch_norm_op_backward_input_only(&(net->bn3));
+    curr_grad = net->bn3.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -583,13 +611,15 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv3.d_input = d_conv3_input_buf;
+    net->conv3.d_input = next_grad;
     zero_f32(net->conv3.d_input, net->batchsize * net->conv3.in_units);
-    net->conv3.d_output = net->bn3.d_input;
+    net->conv3.d_output = curr_grad;
     if (net->trainable.conv3)
         conv_op_backward_full(&(net->conv3));
     else
         conv_op_backward_input_only(&(net->conv3));
+    curr_grad = net->conv3.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -607,30 +637,36 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->mp2.d_input = d_mp2_input_buf;
+    net->mp2.d_input = next_grad;
     zero_f32(net->mp2.d_input, net->batchsize * net->mp2.in_units);
-    net->mp2.d_output = net->conv3.d_input;
+    net->mp2.d_output = curr_grad;
     max_pooling_op_backward(&(net->mp2));
+    curr_grad = net->mp2.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->mp2)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu2.d_input = d_relu2_input_buf;
+    net->relu2.d_input = next_grad;
     zero_f32(net->relu2.d_input, net->batchsize * net->relu2.units);
-    net->relu2.d_output = net->mp2.d_input;
+    net->relu2.d_output = curr_grad;
     relu_op_backward(&(net->relu2));
+    curr_grad = net->relu2.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn2.d_input = d_bn2_input_buf;
+    net->bn2.d_input = next_grad;
     zero_f32(net->bn2.d_input, net->batchsize * net->bn2.units);
-    net->bn2.d_output = net->relu2.d_input;
+    net->bn2.d_output = curr_grad;
     if (net->trainable.bn2)
         batch_norm_op_backward_full(&(net->bn2));
     else
         batch_norm_op_backward_input_only(&(net->bn2));
+    curr_grad = net->bn2.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -648,13 +684,15 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv2.d_input = d_conv2_input_buf;
+    net->conv2.d_input = next_grad;
     zero_f32(net->conv2.d_input, net->batchsize * net->conv2.in_units);
-    net->conv2.d_output = net->bn2.d_input;
+    net->conv2.d_output = curr_grad;
     if (net->trainable.conv2)
         conv_op_backward_full(&(net->conv2));
     else
         conv_op_backward_input_only(&(net->conv2));
+    curr_grad = net->conv2.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -663,30 +701,36 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->mp1.d_input = d_mp1_input_buf;
+    net->mp1.d_input = next_grad;
     zero_f32(net->mp1.d_input, net->batchsize * net->mp1.in_units);
-    net->mp1.d_output = net->conv2.d_input;
+    net->mp1.d_output = curr_grad;
     max_pooling_op_backward(&(net->mp1));
+    curr_grad = net->mp1.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->mp1)) duration: %.4fs \n", duration);
 #endif
 
-    net->relu1.d_input = d_relu1_input_buf;
+    net->relu1.d_input = next_grad;
     zero_f32(net->relu1.d_input, net->batchsize * net->relu1.units);
-    net->relu1.d_output = net->mp1.d_input;
+    net->relu1.d_output = curr_grad;
     relu_op_backward(&(net->relu1));
+    curr_grad = net->relu1.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->bn1.d_input = d_bn1_input_buf;
+    net->bn1.d_input = next_grad;
     zero_f32(net->bn1.d_input, net->batchsize * net->bn1.units);
-    net->bn1.d_output = net->relu1.d_input;
+    net->bn1.d_output = curr_grad;
     if (net->trainable.bn1)
         batch_norm_op_backward_full(&(net->bn1));
     else
         batch_norm_op_backward_input_only(&(net->bn1));
+    curr_grad = net->bn1.d_input;
+    next_grad = (next_grad == d_grad_ping_0) ? d_grad_ping_1 : d_grad_ping_0;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
@@ -704,13 +748,14 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 #ifdef SHOW_OP_TIME
 #endif
-    net->conv1.d_input = d_conv1_input_buf;
+    net->conv1.d_input = next_grad;
     zero_f32(net->conv1.d_input, net->batchsize * net->conv1.in_units);
-    net->conv1.d_output = net->bn1.d_input;
+    net->conv1.d_output = curr_grad;
     if (net->trainable.conv1)
         conv_op_backward_full(&(net->conv1));
     else
         conv_op_backward_input_only(&(net->conv1));
+    curr_grad = net->conv1.d_input;
 #ifdef SHOW_OP_TIME
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
