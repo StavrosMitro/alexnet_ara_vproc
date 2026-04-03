@@ -6,7 +6,7 @@
 // #include <stdlib.h>
 
 #ifndef ALEXNET_STATIC_MAX_BATCH
-#define ALEXNET_STATIC_MAX_BATCH 400
+#define ALEXNET_STATIC_MAX_BATCH 2
 #endif
 
 #define FC_MAX_IN_UNITS 2048

@@ -1,16 +1,11 @@
 .section .rodata
 
-.global cifar10_data
+.global test_inputs
 .align 4
-cifar10_data:
-    .incbin "alexnet/kernel/cifar10_data.bin"
+test_inputs:
+    .incbin "generated_data/inputs_data.bin"
 
-.global cifar10_offsets
+.global test_labels
 .align 4
-cifar10_offsets:
-    .incbin "alexnet/kernel/cifar10_offsets.bin"
-
-.global cifar10_labels
-.align 4
-cifar10_labels:
-    .incbin "alexnet/kernel/cifar10_labels.bin"
+test_labels:
+    .incbin "generated_data/labels_data.bin"

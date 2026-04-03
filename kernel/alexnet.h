@@ -14,12 +14,8 @@
 #else
 #include "printf.h"
 #endif
-#include "convolution_layer.h"
-#include "maxpooling_layer.h"
-#include "activation_layer.h"
+
 #include "fc_layer.h"
-#include "batchnorm_layer.h"
-#include "dropout_layer.h"
 
 #define SHOW_PREDCITION_DETAIL
 //#define SHOW_METRIC_EVALUTE
@@ -81,44 +77,11 @@ typedef struct network {
     float *output;
     short batchsize;
     
-    conv_op conv1;
-    batch_norm_op bn1;
-    nonlinear_op relu1;
-
-    max_pooling_op mp1;
-
-    conv_op conv2;
-    batch_norm_op bn2;
-    nonlinear_op relu2;
-
-    max_pooling_op mp2;
-
-    conv_op conv3;
-    batch_norm_op bn3;
-    nonlinear_op relu3;
-
-    conv_op conv4;
-    batch_norm_op bn4;
-    nonlinear_op relu4;
-
-    conv_op conv5;
-    batch_norm_op bn5;
-    nonlinear_op relu5;
-
-    max_pooling_op mp5;
-
+   
     fc_op fc1;
-    nonlinear_op relu6;
-
-    fc_op fc2;
-    nonlinear_op relu7;
-
-    fc_op fc3;
 
     struct {
-        short conv1, conv2, conv3, conv4, conv5;
-        short bn1, bn2, bn3, bn4, bn5;
-        short fc1, fc2, fc3;
+        short fc1;
     } trainable;
 } alexnet;
 
