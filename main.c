@@ -23,6 +23,42 @@
 #define ALEXNET_MODE_TRAIN
 #endif
 
+#if defined(ALEXNET_LAYER_LOGS) && !defined(SPIKE)
+#define ALEXNET_LOG_LAYER(...) printf_(__VA_ARGS__)
+#else
+#define ALEXNET_LOG_LAYER(...)
+#endif
+
+#ifdef SHOW_OP_TIME
+#ifndef ALEXNET_TIMER_HZ
+#define ALEXNET_TIMER_HZ 1000000000ULL
+#endif
+
+#ifndef ALEXNET_USE_RDCYCLE_TIMER
+#define ALEXNET_USE_RDCYCLE_TIMER 0
+#endif
+
+typedef struct {
+    uint64_t tv_sec;
+    uint64_t tv_nsec;
+} alexnet_timer_t;
+
+static inline void alexnet_timer_now(alexnet_timer_t *tp)
+{
+#if ALEXNET_USE_RDCYCLE_TIMER
+    uint64_t cycles = 0;
+    asm volatile ("rdcycle %0" : "=r"(cycles));
+    tp->tv_sec = cycles / ALEXNET_TIMER_HZ;
+    tp->tv_nsec = ((cycles % ALEXNET_TIMER_HZ) * 1000000000ULL) / ALEXNET_TIMER_HZ;
+#else
+    static uint64_t soft_ticks = 0;
+    soft_ticks++;
+    tp->tv_sec = soft_ticks / ALEXNET_TIMER_HZ;
+    tp->tv_nsec = soft_ticks % ALEXNET_TIMER_HZ;
+#endif
+}
+#endif
+
 #ifndef ALEXNET_STATIC_MAX_BATCH
 #ifdef ALEXNET_BATCHSIZE
 #define ALEXNET_STATIC_MAX_BATCH ALEXNET_BATCHSIZE
@@ -73,6 +109,19 @@ static void zero_f32(float *buf, int n)
 
 void __libc_init_array(void) {}
 void __libc_fini_array(void) {}
+
+#ifdef SPIKE
+extern volatile uint64_t tohost;
+
+uintptr_t handle_trap(uintptr_t cause, uintptr_t epc, uintptr_t regs[32])
+{
+    (void)epc;
+    (void)regs;
+    uintptr_t code = 0x200 + (cause & 0x3ff);
+    tohost = (code << 1) | 1;
+    while (1) {}
+}
+#endif
 
 void metrics(float *ret, int *preds, int *labels, 
                 int classes, int totNum, int type)
@@ -203,31 +252,39 @@ void forward_alexnet(alexnet *net)
         exit(1);
     }
 
+#ifdef SHOW_OP_TIME
+    alexnet_timer_t start = {0};
+    alexnet_timer_t finish = {0};
+    double duration = 0.0;
+#endif
+
     net->conv1.input = net->input;
 
     //printf_(">>>>>>>>>>>>>>>>>>conv1>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
-    printf_("%d\n", net->batchsize);
     net->conv1.output = act_conv1;
     zero_f32(net->conv1.output, net->batchsize * net->conv1.out_units);
     conv_op_forward(&(net->conv1));
+    ALEXNET_LOG_LAYER(" forward (&(net->conv1)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->conv1)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
-    printf_("%d\n", net->batchsize);
     net->bn1.output = act_bn1;
     net->bn1.input = net->conv1.output;
     batch_norm_op_forward(&(net->bn1));
+    ALEXNET_LOG_LAYER(" forward (&(net->bn1)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->bn1)) duration: %.4fs \n", duration);
 #endif
 
     net->relu1.output = act_relu1;
@@ -240,26 +297,30 @@ void forward_alexnet(alexnet *net)
 
     //printf_(">>>>>>>>>>>>>>>>>>conv2>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->conv2.output = act_conv2;
     zero_f32(net->conv2.output, net->batchsize * net->conv2.out_units);
     net->conv2.input = net->mp1.output;
     conv_op_forward(&(net->conv2));
+    ALEXNET_LOG_LAYER(" forward (&(net->conv2)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->conv2)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->bn2.output = act_bn2;
     net->bn2.input = net->conv2.output;
     batch_norm_op_forward(&(net->bn2));
+    ALEXNET_LOG_LAYER(" forward (&(net->bn2)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->bn2)) duration: %.4fs \n", duration);
 #endif
 
     net->relu2.output = act_relu2;
@@ -271,27 +332,31 @@ void forward_alexnet(alexnet *net)
     max_pooling_op_forward(&(net->mp2));
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     //printf_(">>>>>>>>>>>>>>>>>>conv3>>>>>>>>>>>>>>>>>>>>>>>>> \n");
     net->conv3.output = act_conv3;
     zero_f32(net->conv3.output, net->batchsize * net->conv3.out_units);
     net->conv3.input = net->mp2.output;
     conv_op_forward(&(net->conv3));
+    ALEXNET_LOG_LAYER(" forward (&(net->conv3)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->conv3)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->bn3.output = act_bn3;
     net->bn3.input = net->conv3.output;
     batch_norm_op_forward(&(net->bn3));
+    ALEXNET_LOG_LAYER(" forward (&(net->bn3)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->bn3)); duration: %.4fs \n", duration);
 #endif
 
     net->relu3.output = act_relu3;
@@ -300,26 +365,30 @@ void forward_alexnet(alexnet *net)
 
     //printf_(">>>>>>>>>>>>>>>>>>conv4>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->conv4.output = act_conv4;
     zero_f32(net->conv4.output, net->batchsize * net->conv4.out_units);
     net->conv4.input = net->relu3.output;
     conv_op_forward(&(net->conv4));
+    ALEXNET_LOG_LAYER(" forward (&(net->conv4)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->conv4)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->bn4.output = act_bn4;
     net->bn4.input = net->conv4.output;
     batch_norm_op_forward(&(net->bn4));
+    ALEXNET_LOG_LAYER(" forward (&(net->bn4)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->bn4)) duration: %.4fs \n", duration);
 #endif
 
     net->relu4.output = act_relu4;
@@ -328,26 +397,30 @@ void forward_alexnet(alexnet *net)
 
     //printf_(">>>>>>>>>>>>>>>>>>conv5>>>>>>>>>>>>>>>>>>>>>>>>> \n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->conv5.output = act_conv5;
     zero_f32(net->conv5.output, net->batchsize * net->conv5.out_units);
     net->conv5.input = net->relu4.output;
     conv_op_forward(&(net->conv5));
+    ALEXNET_LOG_LAYER(" forward (&(net->conv5)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->conv5)) duration: %.4fs \n", duration);
 #endif
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->bn5.output = act_bn5;
     net->bn5.input = net->conv5.output;
     batch_norm_op_forward(&(net->bn5));
+    ALEXNET_LOG_LAYER(" forward (&(net->bn5)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->bn5)) duration: %.4fs \n", duration);
 #endif
 
     net->relu5.output = act_relu5;
@@ -362,15 +435,17 @@ void forward_alexnet(alexnet *net)
     dropout(net->mp5.output, DROPOUT_PROB, net->mp5.batchsize * net->mp5.out_units);
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->fc1.output = act_fc1;
     zero_f32(net->fc1.output, net->batchsize * net->fc1.out_units);
     net->fc1.input = net->mp5.output;
     fc_op_forward(&(net->fc1));
+    ALEXNET_LOG_LAYER(" forward (&(net->fc1)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->fc1)) duration: %.4fs \n", duration);
 #endif
 
     net->relu6.output = act_relu6;
@@ -380,22 +455,25 @@ void forward_alexnet(alexnet *net)
     dropout(net->relu6.output, DROPOUT_PROB, net->relu6.batchsize * net->relu6.units);
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->fc2.output = act_fc2;
     zero_f32(net->fc2.output, net->batchsize * net->fc2.out_units);
     net->fc2.input = net->relu6.output;
     fc_op_forward(&(net->fc2));
+    ALEXNET_LOG_LAYER(" forward (&(net->fc2)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->fc2)) duration: %.4fs \n", duration);
+    // printf_(" forward (&(net->fc2)) done\n");
 #endif
 
     for(int p=0; p< net->fc2.out_units * net->batchsize; p++)
     {
         if(net->fc2.output[p]<(0-64) | net->fc2.output[p]>64)
         {
-            printf_("!!!!!!!!!!!!!!!!!!!!!!!!!!!!Forward: fc2 too big/small !!! %f \n", net->fc2.output[p]);
+            printf_("!!!!!!!!!!!!!!!!!!!!!!!!!!!!Forward: fc2 too big/small at idx %d\n", p);
             break;
         }
     }
@@ -405,15 +483,17 @@ void forward_alexnet(alexnet *net)
     relu_op_forward(&(net->relu7));
 
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&start);
 #endif
     net->fc3.output = act_fc3;
     zero_f32(net->fc3.output, net->batchsize * net->fc3.out_units);
     net->fc3.input = net->relu7.output;
     fc_op_forward(&(net->fc3));
+    ALEXNET_LOG_LAYER(" forward (&(net->fc3)) done\n");
 #ifdef SHOW_OP_TIME
+    alexnet_timer_now(&finish);
     duration = (finish.tv_sec - start.tv_sec);
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
-    printf_(" forward (&(net->fc3) duration: %.4fs \n", duration);
 #endif
 
     net->output = net->fc3.output;

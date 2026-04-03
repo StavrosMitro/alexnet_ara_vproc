@@ -26,6 +26,7 @@ static float conv5_input_col_full[CONV5_INPUT_COL_SIZE];
 static float conv_t_dweights_scratch[CONV_MAX_T_DWEIGHTS];
 static float conv_d_out_copy_scratch[CONV_MAX_DOCOPY];
 static float conv_d_x_col_scratch[CONV_MAX_DXCOL];
+static float conv_weights_t_scratch[CONV_MAX_T_DWEIGHTS];
 
 static float *conv_forward_xcol_ptr(conv_op *op, short batch_id)
 {
@@ -272,7 +273,10 @@ void conv_op_backward_full(conv_op *op)
     }
 
     // calculate delta_input per sample
-    float conv_weights_t_scratch[ikk * oc];
+    if (ikk * oc > CONV_MAX_T_DWEIGHTS) {
+        printf_("Error: conv weights transpose workspace overflow (%d)\n", ikk * oc);
+        exit(1);
+    }
     float *weights_T = conv_weights_t_scratch;
     memcpy(weights_T, op->weights, ikk * oc * sizeof(float));
     matrix_transpose(weights_T, ikk, oc);
@@ -299,7 +303,10 @@ void conv_op_backward_input_only(conv_op *op)
     int oc   = op->out_channels;
     int ikk  = op->in_channels * op->kernel_size * op->kernel_size;
     int owoh = op->out_w * op->out_h;
-    float conv_weights_t_scratch[ikk * oc];
+    if (ikk * oc > CONV_MAX_T_DWEIGHTS) {
+        printf_("Error: conv weights transpose workspace overflow (%d)\n", ikk * oc);
+        exit(1);
+    }
     float *weights_T = conv_weights_t_scratch;
     memcpy(weights_T, op->weights, ikk * oc * sizeof(float));
     matrix_transpose(weights_T, ikk, oc);
