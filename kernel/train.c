@@ -6,10 +6,11 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <math.h>
 // #include <assert.h>
 #include <string.h>
 #include "alexnet.h"
-#include "data.h"
+#include "weights.h"
 #ifdef SPIKE
 #include <printf.h>
 #elif defined ARA_LINUX
@@ -22,7 +23,7 @@
 #define MIN(a,b) (((a) < (b)) ? (a) : (b))
 
 // #define LEARNING_RATE 0.001
-#define LEARNING_RATE 0.01
+#define LEARNING_RATE 0.00001
 
 #ifdef SHOW_OP_TIME
 #ifndef ALEXNET_TIMER_HZ
@@ -72,11 +73,24 @@ static inline void alexnet_timer_now(alexnet_timer_t *tp)
 #endif
 #endif
 
-static float d_fc1_weights[C5_CHANNELS*FC6_LAYER*POOLING5_L*POOLING5_L];
+#define FC_INPUT_UNITS 2048
+#define FC_OUTPUT_UNITS 512
+#define FC_TOTAL_SAMPLES 4
 
-static float d_fc1_bias[FC6_LAYER];
+#if defined(SET_CEL) && defined(SET_MSE)
+#error "Define only one loss flag: SET_CEL or SET_MSE"
+#endif
 
-static float mse_targets_buf[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
+#if !defined(SET_CEL) && !defined(SET_MSE)
+#define SET_MSE
+#endif
+
+static float d_fc1_weights[FC_INPUT_UNITS * FC_OUTPUT_UNITS];
+
+static float d_fc1_bias[FC_OUTPUT_UNITS];
+static float d_fc1_output_buf[ALEXNET_STATIC_MAX_BATCH * FC_OUTPUT_UNITS];
+
+static float mse_targets_buf[ALEXNET_STATIC_MAX_BATCH * FC_OUTPUT_UNITS];
 
 #define ALEXNET_MAX_BACKWARD_UNITS \
     MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX(MAX( \
@@ -95,14 +109,13 @@ static float mse_targets_buf[ALEXNET_STATIC_MAX_BATCH * FC6_LAYER];
         IN_CHANNELS * FEATURE0_L * FEATURE0_L)
 
 // Shared ping-pong buffers for inter-layer gradient propagation.
-static float d_grad_ping_0[ALEXNET_STATIC_MAX_BATCH * ALEXNET_MAX_BACKWARD_UNITS];
-static float d_grad_ping_1[ALEXNET_STATIC_MAX_BATCH * ALEXNET_MAX_BACKWARD_UNITS];
+static float d_grad_ping_0[ALEXNET_STATIC_MAX_BATCH * FC_INPUT_UNITS];
 
-static float train_input_buf[ALEXNET_STATIC_MAX_BATCH * IN_CHANNELS * FEATURE0_L * FEATURE0_L];
+static float train_input_buf[ALEXNET_STATIC_MAX_BATCH * FC_INPUT_UNITS];
 static int train_batch_Y_buf[ALEXNET_STATIC_MAX_BATCH];
 static int train_preds_buf[ALEXNET_STATIC_MAX_BATCH];
 
-static float test_input_buf[ALEXNET_STATIC_MAX_BATCH * IN_CHANNELS * FEATURE0_L * FEATURE0_L];
+static float test_input_buf[ALEXNET_STATIC_MAX_BATCH * FC_INPUT_UNITS];
 static int test_batch_Y_buf[ALEXNET_STATIC_MAX_BATCH];
 static int test_preds_buf[ALEXNET_STATIC_MAX_BATCH];
 
@@ -133,7 +146,7 @@ static uint64_t checksum_i32(const int *arr, size_t n)
 }
 
 
-static void cross_entropy_loss(float *delta_preds, const float *preds, const int *labels, int units, int BATCH_SIZE)
+static float cross_entropy_loss(float *delta_preds, const float *preds, const int *labels, int units, int BATCH_SIZE)
 {
     /**
      * Cross Entropy backward
@@ -169,11 +182,12 @@ static void cross_entropy_loss(float *delta_preds, const float *preds, const int
     }
     ce_loss /= BATCH_SIZE;
     ALEXNET_LOG_LAYER("cross entropy loss computed\n");
+    return ce_loss;
 }
 
 
-static float v_fc1_weights[C5_CHANNELS*FC6_LAYER*POOLING5_L*POOLING5_L];
-static float v_fc1_bias[FC6_LAYER];
+static float v_fc1_weights[FC_INPUT_UNITS * FC_OUTPUT_UNITS];
+static float v_fc1_bias[FC_OUTPUT_UNITS];
 
 
 
@@ -208,29 +222,29 @@ static void gradient_descent_a(void *argv)
 {
     alexnet *net = (alexnet *)argv;
     if (net->trainable.fc1)
-        momentum_sgd(net->fc1.weights, v_fc1_weights, net->fc1.d_weights, C5_CHANNELS*FC6_LAYER*POOLING5_L*POOLING5_L);
+    momentum_sgd(net->fc1.weights, v_fc1_weights, net->fc1.d_weights, FC_INPUT_UNITS * FC_OUTPUT_UNITS);
 }
 
 static void gradient_descent_d(void *argv)
 {
     alexnet *net = (alexnet *)argv;
     if (net->trainable.fc1)
-        momentum_sgd(net->fc1.bias,     v_fc1_bias,     net->fc1.d_bias,   FC6_LAYER);
+    momentum_sgd(net->fc1.bias,     v_fc1_bias,     net->fc1.d_bias,   FC_OUTPUT_UNITS);
 }
 
 static void gradient_descent(alexnet *net)
 {
     gradient_descent_a((void *)(net));
-    gradient_descent_b((void *)(net));
-    gradient_descent_c((void *)(net));
     gradient_descent_d((void *)(net));
 }
 
 
 void calloc_alexnet_d_params(alexnet *net)
 {
-    net->fc1.d_weights = NULL;
-    net->fc1.d_bias = NULL;
+    net->fc1.d_weights = d_fc1_weights;
+    net->fc1.d_bias = d_fc1_bias;
+    zero_f32(net->fc1.d_weights, net->fc1.in_units * net->fc1.out_units);
+    zero_f32(net->fc1.d_bias, net->fc1.out_units);
 }
 
 void free_alexnet_d_params(alexnet *net)
@@ -239,7 +253,7 @@ void free_alexnet_d_params(alexnet *net)
     net->fc1.d_bias = NULL;
 }
 
-static void mse_loss(float *delta_preds, const float *preds, const float *targets, int units, int BATCH_SIZE)
+static float mse_loss(float *delta_preds, const float *preds, const float *targets, int units, int BATCH_SIZE)
 {
     /**
      * Mean Squared Error backward
@@ -267,11 +281,12 @@ static void mse_loss(float *delta_preds, const float *preds, const float *target
     
     mse_loss_val /= (BATCH_SIZE * units);
     ALEXNET_LOG_LAYER("MSE loss computed: %f\n", mse_loss_val);
+    return mse_loss_val;
 }
 
 
 
-void backward_alexnet(alexnet *net, int *batch_Y)
+float backward_alexnet(alexnet *net, const int *batch_Y, const float *batch_targets)
 {
     /**
      * alexnet backward
@@ -289,18 +304,15 @@ void backward_alexnet(alexnet *net, int *batch_Y)
         exit(1);
     }
 
-    float *curr_grad = NULL;
+    float *curr_grad = d_fc1_output_buf;
     float *next_grad = d_grad_ping_0;
+    float loss_val = 0.0f;
 
-    // Build dense one-hot targets from integer labels for MSE.
-    zero_f32(mse_targets_buf, net->batchsize * net->fc1.out_units);
-    for (int p = 0; p < net->batchsize; p++) {
-        int y = batch_Y[p];
-        if (y >= 0 && y < net->fc1.out_units)
-            mse_targets_buf[p * net->fc1.out_units + y] = 1.0f;
-    }
-
-    mse_loss(curr_grad, net->fc1.output, mse_targets_buf, net->fc1.out_units, net->batchsize);
+#if defined(SET_CEL)
+    loss_val = cross_entropy_loss(curr_grad, net->fc1.output, batch_Y, net->fc1.out_units, net->batchsize);
+#else
+    loss_val = mse_loss(curr_grad, net->fc1.output, batch_targets, net->fc1.out_units, net->batchsize);
+#endif
 
     net->fc1.d_input = next_grad;
     zero_f32(net->fc1.d_input, net->batchsize * net->fc1.in_units);
@@ -319,6 +331,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 #endif
 
     free_alexnet_d_params(net);
+    return loss_val;
 }
 
 
@@ -333,7 +346,7 @@ void alexnet_train(alexnet *net, int epochs)
     int *batch_Y = train_batch_Y_buf;
     int *preds = train_preds_buf;
 
-    int dataset_count = get_dataset_count();
+    int dataset_count = FC_TOTAL_SAMPLES;
     int steps_per_epoch = dataset_count / net->batchsize;
     if (dataset_count % net->batchsize) steps_per_epoch++;
     if (steps_per_epoch <= 0) steps_per_epoch = 1;
@@ -343,16 +356,30 @@ void alexnet_train(alexnet *net, int epochs)
     ALEXNET_LOG_LAYER("\n\n>>>>>>>>>>>>>>>>>>>>>>>>>>> training begin >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n");
     for (int e = 0; e < epochs; e++)
     {
+        printf_(">>>>>>>>>>>>>>>>>>>> epoch %d >>>>>>>>>>>>>>>>>>>>>>\n", e + 1);
         ALEXNET_LOG_LAYER("============================= epoch %d / %d =============================\n", e+1, epochs);
         for (int b = 0; b < steps_per_epoch; b++)
         {
+            float step_loss = 0.0f;
             ALEXNET_LOG_LAYER("-----------------------------step %d / %d---------------------------------\n", b+1, steps_per_epoch);
 
             // get_same_batch(net->batchsize, net->input, batch_Y,
             //                net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units);
+                 int sample_offset = (b * net->batchsize) % dataset_count;
+                 memcpy(net->input,
+                     test_inputs + sample_offset * FC_INPUT_UNITS,
+                     (size_t)net->batchsize * FC_INPUT_UNITS * sizeof(float));
 
-            get_next_batch(net->batchsize, net->input, batch_Y,
-                           net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc1.out_units);
+        #if defined(SET_CEL)
+                 for (int i = 0; i < net->batchsize; i++)
+                  batch_Y[i] = test_labels[sample_offset + i];
+        #else
+                 memcpy(mse_targets_buf,
+                     test_targets + sample_offset * FC_OUTPUT_UNITS,
+                     (size_t)net->batchsize * FC_OUTPUT_UNITS * sizeof(float));
+                 for (int i = 0; i < net->batchsize; i++)
+                  batch_Y[i] = argmax((float *)(mse_targets_buf + i * FC_OUTPUT_UNITS), FC_OUTPUT_UNITS);
+        #endif
 
             forward_alexnet(net);
 
@@ -370,7 +397,8 @@ void alexnet_train(alexnet *net, int epochs)
 #endif
             compute_batch_metrics(preds, batch_Y, net->batchsize);
 
-            backward_alexnet(net, batch_Y);
+            step_loss = backward_alexnet(net, batch_Y, mse_targets_buf);
+            printf_("epoch %d step %d/%d loss: %.6f\n", e + 1, b + 1, steps_per_epoch, step_loss);
         }
         ALEXNET_LOG_LAYER("============================= epoch %d / %d end =============================\n", e+1, epochs);
     }
@@ -405,14 +433,26 @@ void alexnet_test(alexnet *net)
 
     for (int b = 0; b < steps; b++)
     {
-        get_next_batch(net->batchsize, net->input, batch_Y,
-                       net->conv1.in_w, net->conv1.in_h, net->conv1.in_channels, net->fc3.out_units);
+        int sample_offset = (b * net->batchsize) % FC_TOTAL_SAMPLES;
+        memcpy(net->input,
+               test_inputs + sample_offset * FC_INPUT_UNITS,
+               (size_t)net->batchsize * FC_INPUT_UNITS * sizeof(float));
+#if defined(SET_CEL)
+        for (int i = 0; i < net->batchsize; i++)
+            batch_Y[i] = test_labels[sample_offset + i];
+#else
+        memcpy(mse_targets_buf,
+               test_targets + sample_offset * FC_OUTPUT_UNITS,
+               (size_t)net->batchsize * FC_OUTPUT_UNITS * sizeof(float));
+        for (int i = 0; i < net->batchsize; i++)
+            batch_Y[i] = argmax((float *)(mse_targets_buf + i * FC_OUTPUT_UNITS), FC_OUTPUT_UNITS);
+#endif
 
         forward_alexnet(net);
         printf_("batch %d/%d  forward done\n", b+1, steps);
 
         for (int i = 0; i < net->batchsize; i++)
-            preds[i] = argmax(net->output + i * net->fc3.out_units, net->fc3.out_units);
+            preds[i] = argmax(net->output + i * net->fc1.out_units, net->fc1.out_units);
 
         free_forward_activations(net);   // release all layer outputs allocated by forward
 
@@ -447,6 +487,8 @@ void alexnet_test(alexnet *net)
 
 void compute_batch_metrics(const int *preds, const int *labels, int batchsize)
 {
+    const int classes = FC_OUTPUT_UNITS;
+
     // Batch accuracy
     int correct = 0;
     for (int i = 0; i < batchsize; i++)
@@ -455,11 +497,14 @@ void compute_batch_metrics(const int *preds, const int *labels, int batchsize)
     printf_("batch accuracy:  %.4f  (%d / %d correct)\n", accuracy, correct, batchsize);
 
     // Macro-averaged F1 score over classes present in this batch
-    int true_pos[OUT_LAYER], false_pos[OUT_LAYER], false_neg[OUT_LAYER];
-    memset(true_pos,  0, OUT_LAYER * sizeof(int));
-    memset(false_pos, 0, OUT_LAYER * sizeof(int));
-    memset(false_neg, 0, OUT_LAYER * sizeof(int));
+    int true_pos[FC6_LAYER], false_pos[FC6_LAYER], false_neg[FC6_LAYER];
+    memset(true_pos,  0, classes * sizeof(int));
+    memset(false_pos, 0, classes * sizeof(int));
+    memset(false_neg, 0, classes * sizeof(int));
     for (int i = 0; i < batchsize; i++) {
+        if (preds[i] < 0 || preds[i] >= classes || labels[i] < 0 || labels[i] >= classes)
+            continue;
+
         if (preds[i] == labels[i]) {
             true_pos[labels[i]]++;
         } else {
@@ -469,7 +514,7 @@ void compute_batch_metrics(const int *preds, const int *labels, int batchsize)
     }
     float f1_sum = 0.0f;
     int   class_count = 0;
-    for (int c = 0; c < OUT_LAYER; c++) {
+    for (int c = 0; c < classes; c++) {
         if (true_pos[c] + false_pos[c] + false_neg[c] > 0) {
             float prec = (true_pos[c] + false_pos[c] > 0)
                          ? (float)true_pos[c] / (true_pos[c] + false_pos[c]) : 0.0f;

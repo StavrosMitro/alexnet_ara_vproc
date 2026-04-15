@@ -10,6 +10,7 @@
 #include "data.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "weights.h"
 #include "image_inference.h"
 #include "cifar10_dataset.h"
 #ifdef SPIKE
@@ -26,6 +27,8 @@
 #define CIFAR10_C 3
 #define IMAGE_SCRATCH_SLOTS 8
 #define IMAGE_MAX_FLOATS (CIFAR10_W * CIFAR10_H * CIFAR10_C)
+#define FC_INPUT_UNITS 2048
+#define FC_DATASET_COUNT 4
 
 static float image_scratch[IMAGE_SCRATCH_SLOTS][IMAGE_MAX_FLOATS];
 static int image_scratch_cursor = 0;
@@ -233,24 +236,19 @@ void get_next_batch(int n, float *X, int *Y,
     (void)CLASSES;
     if (n <= 0) return;
 
-    image img;
-    int imagesize_floats = w * h * c; // Size for the output float array
-    int image_bytes = w * h * c;      // Size of the raw image in the binary array (1 byte per pixel channel)
-
-    int total = cifar10_count;
+    int imagesize_floats = w * h * c;
+    int total = FC_DATASET_COUNT;
     if (total <= 0) return;
 
     for (int i = 0; i < n; i++)
     {
         int idx = (dataset_cursor + i) % total;
-        unsigned int start = idx * image_bytes;
+        int x_off = i * imagesize_floats;
+        int copy_units = (imagesize_floats < FC_INPUT_UNITS) ? imagesize_floats : FC_INPUT_UNITS;
 
-        Y[i] = cifar10_labels[idx];
-        
-        img = load_image(cifar10_data + start, w, h, c, 0);
-        memcpy(X + i * imagesize_floats, img.data, imagesize_floats * sizeof(float));
-        
-        free_image(&img);
+        memset(X + x_off, 0, (size_t)imagesize_floats * sizeof(float));
+        memcpy(X + x_off, test_inputs + idx * FC_INPUT_UNITS, (size_t)copy_units * sizeof(float));
+        Y[i] = test_labels[idx];
     }
     dataset_cursor = (dataset_cursor + n) % total;
 }
@@ -275,11 +273,10 @@ void get_same_batch(int n, float *X, int *Y,
     (void)CLASSES;
     if (n <= 0) return;
 
-    int total = cifar10_count;
+    int total = FC_DATASET_COUNT;
     if (total <= 0) return;
 
     int imagesize_floats = w * h * c;
-    int image_bytes = w * h * c;
 
     // Pin the batch window once so every call reuses the same samples.
     static int fixed_batch_start = -1;
@@ -289,13 +286,12 @@ void get_same_batch(int n, float *X, int *Y,
     for (int i = 0; i < n; i++)
     {
         int idx = (fixed_batch_start + i) % total;
-        unsigned int start = idx * image_bytes;
+        int x_off = i * imagesize_floats;
+        int copy_units = (imagesize_floats < FC_INPUT_UNITS) ? imagesize_floats : FC_INPUT_UNITS;
 
-        Y[i] = cifar10_labels[idx];
-
-        image img = load_image(cifar10_data + start, w, h, c, 0);
-        memcpy(X + i * imagesize_floats, img.data, imagesize_floats * sizeof(float));
-        free_image(&img);
+        memset(X + x_off, 0, (size_t)imagesize_floats * sizeof(float));
+        memcpy(X + x_off, test_inputs + idx * FC_INPUT_UNITS, (size_t)copy_units * sizeof(float));
+        Y[i] = test_labels[idx];
     }
 
 }
@@ -324,21 +320,24 @@ void get_random_batch(int n, float *X, int *Y,
      *      X   [n,c,h,w]
      *      Y   [n]
      * */
-    image img;
-    make_image(&img, w, h, c);
+    int imagesize_floats = w * h * c;
+    int total = FC_DATASET_COUNT;
+    if (total <= 0) return;
+
     for (int i = 0; i < n; i++)
     {
-        int idx = rand() % cifar10_count;
-        unsigned int start = cifar10_offsets[idx];
-        img = load_image(cifar10_data + start, w, h, c, 0);
-        memcpy(X+i*w*h*c, img.data, w*h*c*sizeof(float));
-        Y[i] = cifar10_labels[idx];
+        int idx = rand() % total;
+        int x_off = i * imagesize_floats;
+        int copy_units = (imagesize_floats < FC_INPUT_UNITS) ? imagesize_floats : FC_INPUT_UNITS;
+
+        memset(X + x_off, 0, (size_t)imagesize_floats * sizeof(float));
+        memcpy(X + x_off, test_inputs + idx * FC_INPUT_UNITS, (size_t)copy_units * sizeof(float));
+        Y[i] = test_labels[idx];
     }
-    free_image(&img);
 }
 
 
 int get_dataset_count(void)
 {
-    return cifar10_count;
+    return FC_DATASET_COUNT;
 }

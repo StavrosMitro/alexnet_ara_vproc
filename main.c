@@ -84,6 +84,15 @@ static void zero_f32(float *buf, int n)
 void __libc_init_array(void) {}
 void __libc_fini_array(void) {}
 
+static int verify_weight_array_shapes(void)
+{
+    size_t got_w = sizeof(fc1_weights) / sizeof(fc1_weights[0]);
+    size_t got_b = sizeof(fc1_bias) / sizeof(fc1_bias[0]);
+    size_t exp_w = (size_t)FC6_LAYER * (size_t)(C5_CHANNELS * POOLING5_L * POOLING5_L);
+    size_t exp_b = (size_t)FC6_LAYER;
+    return (got_w == exp_w) && (got_b == exp_b);
+}
+
 #ifdef SPIKE
 extern volatile uint64_t tohost;
 
@@ -237,8 +246,9 @@ void forward_alexnet(alexnet *net)
 #endif
     net->fc1.output = act_fc1;
     zero_f32(net->fc1.output, net->batchsize * net->fc1.out_units);
-    net->fc1.input = 2048;
+    net->fc1.input = net->input;
     fc_op_forward(&(net->fc1));
+    net->output = net->fc1.output;
     ALEXNET_LOG_LAYER(" forward (&(net->fc1)) done\n");
 #ifdef SHOW_OP_TIME
     alexnet_timer_now(&finish);
@@ -435,7 +445,7 @@ int main(void)
             printf_("Error: ALEXNET_INFER_IDX %d out of range [0, %d)\n", ALEXNET_INFER_IDX, cifar10_count);
             return 1;
         }
-        infer_bytes = cifar10_data + cifar10_offsets[ALEXNET_INFER_IDX];
+        infer_bytes = cifar10_data + (size_t)ALEXNET_INFER_IDX * (size_t)cifar10_image_bytes;
         printf_("inference sample: CIFAR-10 idx=%d label=%d\n", ALEXNET_INFER_IDX, cifar10_labels[ALEXNET_INFER_IDX]);
     }
     setup_alexnet(&net, 1);

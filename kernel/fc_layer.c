@@ -209,15 +209,10 @@ void free_fc_weights(fc_op *op)
 
 void calloc_fc_dweights(fc_op *op)
 {
-    if (op->layer_id == 2 || op->layer_id == 3) {
-        if (op->d_weights)
-            memset(op->d_weights, 0, (size_t)op->in_units * op->out_units * sizeof(float));
-        if (op->d_bias)
-            memset(op->d_bias, 0, (size_t)op->out_units * sizeof(float));
-    } else {
-        op->d_weights = NULL;
-        op->d_bias = NULL;
-    }
+    if (op->d_weights)
+        memset(op->d_weights, 0, (size_t)op->in_units * op->out_units * sizeof(float));
+    if (op->d_bias)
+        memset(op->d_bias, 0, (size_t)op->out_units * sizeof(float));
 }
 
 void free_fc_dweights(fc_op *op)

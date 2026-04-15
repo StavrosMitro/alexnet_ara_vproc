@@ -13,7 +13,6 @@
 
 // Τα σύμβολα που έρχονται από την Assembly
 extern const unsigned char cifar10_data[];
-extern const unsigned int cifar10_offsets[];
 extern const int cifar10_labels[];
 
 #endif
