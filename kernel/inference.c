@@ -29,6 +29,6 @@ void alexnet_inference(alexnet *net, const unsigned char *img_bytes)
     forward_alexnet(net);
     int pred = argmax(net->output, OUT_LAYER);
     printf_("prediction: %d\n", pred);
-    free_forward_activations(net);
-    free_image(&img);
+    // free_forward_activations(net);
+    // free_image(&img);
 }

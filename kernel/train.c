@@ -330,7 +330,7 @@ float backward_alexnet(alexnet *net, const int *batch_Y, const float *batch_targ
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
 #endif
 
-    free_alexnet_d_params(net);
+    // free_alexnet_d_params(net);
     return loss_val;
 }
 
@@ -454,7 +454,7 @@ void alexnet_test(alexnet *net)
         for (int i = 0; i < net->batchsize; i++)
             preds[i] = argmax(net->output + i * net->fc1.out_units, net->fc1.out_units);
 
-        free_forward_activations(net);   // release all layer outputs allocated by forward
+        // free_forward_activations(net);   // release all layer outputs allocated by forward
 
 #ifdef SHOW_PREDCITION_DETAIL
         printf_("pred[ ");

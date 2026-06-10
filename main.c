@@ -437,7 +437,7 @@ int main(void)
     print_trainable_layers(&net);
 
     alexnet_train(&net, ALEXNET_EPOCHS);
-    release_alexnet_static_memory(&net);
+    // release_alexnet_static_memory(&net);
     #elif defined(ALEXNET_MODE_INFERENCE)
     const unsigned char *infer_bytes = img_data;
     if (ALEXNET_INFER_IDX >= 0) {
@@ -453,7 +453,7 @@ int main(void)
     alexnet_init_weights(&net);
     printf_("alexnet setup fininshed. Waiting for inference...\n");
     alexnet_inference(&net, infer_bytes);
-    release_alexnet_static_memory(&net);
+    // release_alexnet_static_memory(&net);
     #else
     printf_("Error: define ALEXNET_MODE_TRAIN or ALEXNET_MODE_INFERENCE at compile time.\n");
     return 1;
