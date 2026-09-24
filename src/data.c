@@ -71,7 +71,7 @@ void horizontal_flip(image *im)
         {
             register int st_idx = y * im->w + z * im->w * im->h;
             for (short x = 0; x < im->w; x++)
-                tmp[st_idx+x] = im->data[st_idx+im->w-x];
+                tmp[st_idx+x] = im->data[st_idx+im->w-1-x];
         }
     }
     memcpy(im->data, tmp, im->w * im->h * im->c * sizeof(float));
@@ -134,6 +134,9 @@ void resize_image(image *im, int w, int h)
     free_image(&part);
     free_image(&resized);
 }
+
+static int g_augment = 0;
+void dataset_set_augment(int on) { g_augment = on; }
 
 image load_image(char *filename, int W, int H, int channels, int is_h_flip)
 {
@@ -222,7 +225,7 @@ void get_next_batch(int n, float *X, int *Y,
         }
 
         Y[i] = label;
-        img = load_image(imgpath, w, h, c, 0);
+        img = load_image(imgpath, w, h, c, g_augment ? (rand() & 1) : 0);
         memcpy(X+i*imagesize, img.data, imagesize*sizeof(float));
         free_image(&img);   // free each image after copying its data
     }

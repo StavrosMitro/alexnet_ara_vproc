@@ -4,7 +4,11 @@ CC=gcc
 TARGET=alexnet
 OBJDIR=./obj/
 SRC=./src/
-CLFAGS=-w -lm -lpthread -g 
+
+# AUGMENT: random horizontal flip on training batches (1/0). See src/train.c.
+AUGMENT ?= 1
+
+CLFAGS=-w -lm -lpthread -g -DAUGMENT=$(AUGMENT)
 
 LAYER_OBJ=activation_layer.o batchnorm_layer.o convolution_layer.o dropout_layer.o maxpooling_layer.o fc_layer.o
 LAYER_OBJS = $(addprefix $(OBJDIR), $(LAYER_OBJ))

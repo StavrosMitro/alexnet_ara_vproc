@@ -16,6 +16,12 @@
 // #define LEARNING_RATE 0.001
 #define LEARNING_RATE 0.01
 
+// AUGMENT: random horizontal flip on training batches (1/0). Off for
+// alexnet_test, which always calls dataset_set_augment(0) first.
+#ifndef AUGMENT
+#define AUGMENT 1
+#endif
+
 
 static struct timespec start, finish; 
 static float duration;
@@ -609,6 +615,7 @@ void alexnet_train(alexnet *net, int epochs)
     printf("images.list: %d images, batchsize: %d -> %d steps/epoch\n",
            total_images, net->batchsize, steps_per_epoch);
 
+    dataset_set_augment(AUGMENT);   // training only; alexnet_test turns this back off
     printf("\n\n>>>>>>>>>>>>>>>>>>>>>>>>>>> training begin >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n");
     struct timespec start, finish; float duration;
     for (int e = 0; e < epochs; e++)
@@ -708,6 +715,7 @@ void alexnet_test(alexnet *net)
     printf("image_val.list: %d images, batchsize: %d -> %d steps\n",
            total_images, net->batchsize, steps);
 
+    dataset_set_augment(0);   // eval is never augmented
     printf(">>>>>>>>>>>>>>>>>>>>>>>>>> start test pass >>>>>>>>>>>>>>>>>>>>>>>>>>>>\n\n");
     struct timespec start, finish; float duration;
 
