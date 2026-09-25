@@ -10,7 +10,7 @@ AUGMENT ?= 1
 # OUT_LAYER: number of output classes (10 for CIFAR-10, 100 for CIFAR-100). See src/alexnet.h.
 OUT_LAYER ?= 10
 
-CLFAGS=-w -lm -lpthread -g -DAUGMENT=$(AUGMENT) -DOUT_LAYER=$(OUT_LAYER)
+CLFAGS=-O2 -w -lm -lpthread -g -DAUGMENT=$(AUGMENT) -DOUT_LAYER=$(OUT_LAYER)
 
 LAYER_OBJ=activation_layer.o batchnorm_layer.o convolution_layer.o dropout_layer.o maxpooling_layer.o fc_layer.o
 LAYER_OBJS = $(addprefix $(OBJDIR), $(LAYER_OBJ))
