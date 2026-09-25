@@ -21,38 +21,38 @@ typedef struct conv_args{
     short ed_tunits;
 } conv_args;
 
-static void img2col(const float *img, float *col, const conv_op *op) //not classic. transposed
+static void img2col(const float *img, float *col, const conv_op *op)
 {
-    int iwih = op->in_w * op->in_h; 
+    int iwih = op->in_w * op->in_h;
     int kk   = op->kernel_size * op->kernel_size; //number of pixels in a channel of a kernel
     int ikk  = op->in_channels * kk; //total number of pixels in a kernel
+    int pad  = op->padding;
 
-    //st_x,y == sum of stride x,y
-
-
-    for (int in_c = 0; in_c < op->in_channels; in_c++)
+    // st_x,y are the top-left corner of the receptive field in the (possibly
+    // negative, zero-padded) input coordinate system.
+    int out_y = 0;
+    for (int st_y = -pad; out_y < op->out_h; st_y += op->stride, out_y++)
     {
         int out_x = 0;
-        for (int st_x = 0; st_x < op->out_w * op->stride; st_x += op->stride, out_x++) //we move per stride
+        for (int st_x = -pad; out_x < op->out_w; st_x += op->stride, out_x++)
         {
-            int out_y = 0;
-            for (int st_y = 0; st_y < op->out_h * op->stride; st_y += op->stride, out_y++)
-            {
+            // row-major: out_y slow, out_x fast -- matches load_image's image
+            // layout and max_pooling_layer.c's read/write convention.
+            int patch_idx = out_y * op->out_w + out_x;
 
-                int patch_idx = out_x * op->out_h + out_y; //indexing of patches, vertically
-                int x_col_offset = patch_idx * ikk + in_c * kk; //+0
-                // in_c*kk==prosdiorismos pixel se sygkekrimeno channel
-                //patch_idx*ikk=poy ksekinaei h nea grammh pou antistoixei
-                //so in those 2 lines we set which is the patch of the image, we want to look at
+            for (int in_c = 0; in_c < op->in_channels; in_c++)
+            {
+                int x_col_offset = patch_idx * ikk + in_c * kk;
 
                 for (int j = 0; j < op->kernel_size; j++)
                 {
                     for (int i = 0; i < op->kernel_size; i++)
                     {
-                        if (st_x + i < op->in_w && st_y + j < op->in_h)
+                        int src_x = st_x + i;
+                        int src_y = st_y + j;
+                        if (src_x >= 0 && src_x < op->in_w && src_y >= 0 && src_y < op->in_h)
                         {
-                            int input_offset = (st_x + i) + (st_y + j) * op->in_w + in_c * iwih; //h thesh ston 3d pinaka ths eikonas
-                            //index=x⋅(Y⋅Z)+y⋅Z+z
+                            int input_offset = src_x + src_y * op->in_w + in_c * iwih;
                             col[x_col_offset] = img[input_offset];
                         }
                         else
@@ -156,27 +156,32 @@ static void col2img(const float *col, float *img, const conv_op *op)
     int iwih = op->in_w * op->in_h;
     int kk   = op->kernel_size * op->kernel_size;
     int ikk  = op->in_channels * kk;
+    int pad  = op->padding;
 
-    int out_x = 0;
-    for (int st_x = 0; st_x < op->out_w * op->stride; st_x += op->stride, out_x++)
+    // Must mirror img2col's (st_x,st_y,patch_idx) mapping exactly -- this is
+    // its inverse (scatter-add instead of gather).
+    int out_y = 0;
+    for (int st_y = -pad; out_y < op->out_h; st_y += op->stride, out_y++)
     {
-        int out_y = 0;
-        for (int st_y = 0; st_y < op->out_h * op->stride; st_y += op->stride, out_y++)
+        int out_x = 0;
+        for (int st_x = -pad; out_x < op->out_w; st_x += op->stride, out_x++)
         {
+            int patch_idx = out_y * op->out_w + out_x;
+
             for (int in_c = 0; in_c < op->in_channels; in_c++)
             {
-                // Ο ίδιος ασφαλής υπολογισμός
-                int patch_idx = out_x * op->out_h + out_y;
                 int x_col_offset = patch_idx * ikk + in_c * kk;
 
                 for (int j = 0; j < op->kernel_size; j++)
                 {
                     for (int i = 0; i < op->kernel_size; i++)
                     {
-                        if (st_x + i < op->in_w && st_y + j < op->in_h)
+                        int src_x = st_x + i;
+                        int src_y = st_y + j;
+                        if (src_x >= 0 && src_x < op->in_w && src_y >= 0 && src_y < op->in_h)
                         {
-                            int input_offset = (st_x + i) + (st_y + j) * op->in_w + in_c * iwih;
-                            img[input_offset] += col[x_col_offset]; 
+                            int input_offset = src_x + src_y * op->in_w + in_c * iwih;
+                            img[input_offset] += col[x_col_offset];
                         }
                         x_col_offset++;
                     }
