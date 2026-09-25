@@ -13,6 +13,8 @@
 
 void alexnet_inference(alexnet *net, char *filename)
 {
+    net->is_training = 0;   // eval mode: dropout is a no-op, matching nn.Dropout
+
     image img;
     make_image(&img, FEATURE0_L, FEATURE0_L, IN_CHANNELS);
     img = load_image(filename, FEATURE0_L, FEATURE0_L, IN_CHANNELS, 0);

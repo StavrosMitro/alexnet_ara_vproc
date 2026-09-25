@@ -98,6 +98,7 @@ typedef struct network {
     float *input;
     float *output;
     short batchsize;
+    short is_training;   // gates dropout: nonzero during alexnet_train, 0 during alexnet_test/alexnet_inference
     
     conv_op conv1;
     batch_norm_op bn1;

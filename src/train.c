@@ -594,6 +594,7 @@ void backward_alexnet(alexnet *net, int *batch_Y)
 
 void alexnet_train(alexnet *net, int epochs)
 {
+    net->is_training = 1;   // enables dropout; alexnet_test/alexnet_inference turn it back off
 
     net->input   = (float *)malloc(net->batchsize * net->conv1.in_channels * net->conv1.in_w * net->conv1.in_h * sizeof(float));
     int *batch_Y = (int   *)malloc(net->batchsize * sizeof(int));
@@ -692,6 +693,8 @@ void alexnet_train(alexnet *net, int epochs)
 
 void alexnet_test(alexnet *net)
 {
+    net->is_training = 0;   // eval mode: dropout is a no-op, matching nn.Dropout
+
     int *batch_Y = (int *)malloc(net->batchsize * sizeof(int));
     int *preds   = (int *)malloc(net->batchsize * sizeof(int));
     FILE *fp = fopen("image_val.list", "r");
