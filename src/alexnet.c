@@ -864,6 +864,29 @@ int main(int argc, char* argv[])
         alexnet_inference(&net, img_path);
         //alexnet_inference(&net, argv[2]);
         free_alexnet(&net);
+    }else if (0 == strcmp(argv[1], "test"))
+    {
+        //
+        // $./alexnet test -batchsize 4 -load ./a1.weights
+        //
+        int   batchsize = 8;
+        short is_load = 0;
+        char  weights_path[256];
+        for (int i = 2; i < argc-1; i++)
+        {
+            if (0 == strcmp(argv[i], "-batchsize"))
+                sscanf(argv[i+1], "%d", &batchsize);
+            if (0 == strcmp(argv[i], "-load"))
+            {
+                is_load = 1;
+                sprintf(weights_path, "%s", argv[i+1]);
+            }
+        }
+        setup_alexnet(&net, batchsize);
+        malloc_alexnet(&net);
+        alexnet_init_weights(&net, is_load ? weights_path : NULL);
+        alexnet_test(&net);
+        free_alexnet(&net);
     }else {
         printf("Error: Unknown argument!!! \n");
     }
