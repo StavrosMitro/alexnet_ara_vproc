@@ -84,7 +84,9 @@
 #define FC6_LAYER   512
 #define FC7_LAYER   512
 // #define OUT_LAYER   1000 FOR IMAGENET
-#define OUT_LAYER   10 // FOR TINY IMAGENET
+#ifndef OUT_LAYER
+#define OUT_LAYER   10 // FOR TINY IMAGENET / CIFAR-10; override e.g. -DOUT_LAYER=100 for CIFAR-100
+#endif
 
 #ifndef DROPOUT_PROB
 #define DROPOUT_PROB  0.15
