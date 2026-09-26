@@ -59,3 +59,18 @@ KNOWN_ISSUES.md
 PR_DESCRIPTION.md
 NOTES.md
 TODO.md
+backpropagation_flow.md
+
+# local datasets / weights / papers - machine-specific, not source
+*.weights
+*.list
+images_alx/*.JPEG
+others/*.pdf
+tiny_imagenet/
+cifar10/
+
+# stray files
+/1
+scripts/compare_im2col.
+scripts/im2col_test
+src/tempCodeRunnerFile.c
