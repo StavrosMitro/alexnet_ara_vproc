@@ -54,5 +54,8 @@ Thumbs.db
 alexnet_native
 obj_native/
 
-# personal notes, not for the PR
+# personal notes / PR prep, not for the PR itself
 KNOWN_ISSUES.md
+PR_DESCRIPTION.md
+NOTES.md
+TODO.md
