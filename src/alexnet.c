@@ -320,7 +320,11 @@ void forward_alexnet(alexnet *net)
     max_pooling_op_forward(&(net->mp5));
 
 
-    dropout(net->mp5.output, DROPOUT_PROB, net->mp5.batchsize * net->mp5.out_units, net->is_training);
+    net->do1_mask = (float *)malloc(net->batchsize * net->mp5.out_units * sizeof(float));
+    if (net->is_training)
+        dropout_forward(net->mp5.output, net->do1_mask, DROPOUT_PROB, net->batchsize * net->mp5.out_units);
+    else
+        for (int i = 0; i < net->batchsize * net->mp5.out_units; i++) net->do1_mask[i] = 1.0f;
 
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
@@ -339,7 +343,11 @@ void forward_alexnet(alexnet *net)
     net->relu6.input = net->fc1.output;
     relu_op_forward(&(net->relu6));
 
-    dropout(net->relu6.output, DROPOUT_PROB, net->relu6.batchsize * net->relu6.units, net->is_training);
+    net->do2_mask = (float *)malloc(net->batchsize * net->relu6.units * sizeof(float));
+    if (net->is_training)
+        dropout_forward(net->relu6.output, net->do2_mask, DROPOUT_PROB, net->batchsize * net->relu6.units);
+    else
+        for (int i = 0; i < net->batchsize * net->relu6.units; i++) net->do2_mask[i] = 1.0f;
 
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);
@@ -414,8 +422,10 @@ void free_forward_activations(alexnet *net)
     free(net->relu5.output);  net->relu5.output  = NULL;
     free(net->mp5.output);    net->mp5.output    = NULL;
 
+    free(net->do1_mask);      net->do1_mask      = NULL;
     free(net->fc1.output);    net->fc1.output   = NULL;
     free(net->relu6.output);  net->relu6.output  = NULL;
+    free(net->do2_mask);      net->do2_mask      = NULL;
     free(net->fc2.output);    net->fc2.output   = NULL;
     free(net->relu7.output);  net->relu7.output  = NULL;
     free(net->fc3.output);    net->fc3.output   = NULL;

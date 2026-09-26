@@ -3,9 +3,17 @@
 // Description: interface of dropout layer
 // Author:      Haris Wang
 //
+// Inverted dropout with a stored mask for the backward pass: during
+// training each element is kept with probability keep=1-prob and rescaled
+// by 1/keep so the expected activation is unchanged and eval needs no
+// rescaling (eval simply skips dropout_forward entirely -- see
+// forward_alexnet's is_training checks).
+//
+// dropout_forward fills `mask` (1/keep for kept units, 0 for dropped) and
+// scales x in place. dropout_backward multiplies the incoming gradient by
+// the same mask, so it must be called with the mask produced by the
+// matching forward pass on the same batch.
 #include <stdlib.h>
 
-// PyTorch-style dropout: zeroes ~prob fraction of units and rescales the
-// kept units by 1/(1-prob) (inverted dropout) when is_training is nonzero;
-// a no-op (identity) when is_training is 0, matching nn.Dropout's eval mode.
-void dropout(float *x, float prob, int units, int is_training);
+void dropout_forward(float *x, float *mask, float prob, int n);
+void dropout_backward(float *dx, const float *mask, int n);

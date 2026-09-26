@@ -271,6 +271,11 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     printf(" backward (&(net->fc2)) duration: %.4fs \n", duration);
 #endif
 
+    // fc2.d_input is the gradient w.r.t. its input, i.e. the POST-dropout
+    // relu6.output -- undo the dropout mask before it becomes relu6's d_output.
+    dropout_backward(net->fc2.d_input, net->do2_mask, net->batchsize * net->relu6.units);
+    free(net->do2_mask); net->do2_mask = NULL;
+
     net->relu6.d_input = (float *)calloc(net->batchsize * net->relu6.units, sizeof(float));
     net->relu6.d_output = net->fc2.d_input;
     relu_op_backward(&(net->relu6));
@@ -291,6 +296,11 @@ void backward_alexnet(alexnet *net, int *batch_Y)
     duration += (finish.tv_nsec - start.tv_nsec) / 1000000000.0;
     printf(" backward (&(net->fc1)) duration: %.4fs \n", duration);
 #endif
+
+    // fc1.d_input is the gradient w.r.t. its input, i.e. the POST-dropout
+    // mp5.output -- undo the dropout mask before it becomes mp5's d_output.
+    dropout_backward(net->fc1.d_input, net->do1_mask, net->batchsize * net->mp5.out_units);
+    free(net->do1_mask); net->do1_mask = NULL;
 
 #ifdef SHOW_OP_TIME
     clock_gettime(CLOCK_MONOTONIC, &start);

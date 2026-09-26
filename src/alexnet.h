@@ -99,6 +99,8 @@ typedef struct network {
     float *output;
     short batchsize;
     short is_training;   // gates dropout: nonzero during alexnet_train, 0 during alexnet_test/alexnet_inference
+    float *do1_mask;     // dropout mask after mp5 (consumed by fc1); set by forward, consumed+freed by backward
+    float *do2_mask;     // dropout mask after relu6 (consumed by fc2); set by forward, consumed+freed by backward
     
     conv_op conv1;
     batch_norm_op bn1;
