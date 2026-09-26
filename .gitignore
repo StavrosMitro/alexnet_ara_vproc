@@ -53,3 +53,6 @@ Thumbs.db
 *.bin
 alexnet_native
 obj_native/
+
+# personal notes, not for the PR
+KNOWN_ISSUES.md
